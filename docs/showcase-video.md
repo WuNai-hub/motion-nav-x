@@ -232,3 +232,11 @@ flock -w 900 "$LOCK" bash -c "\"$CLI\" launch app-ios --project \"$PROJ\" \
   其余 8 款场景页渲染：`showcase_android_scene_<variant>.png`（expand/island/line/flip/orbit/drawer/split/ink）。
 - **iOS**（iPhone 16 Pro / iOS 18.6）：`showcase_ios_line.png`、`showcase_ios_ink.png`、`showcase_ios_detail.png`、`showcase_ios_list.png`。
 - 日志关键字：`[showcase-scene] onLoad variant=...`、`[showcase-scene] change key=... index=...`、`[showcase-detail] onLoad from=... tab=...`；编译日志含「项目 motion-nav-x 开始编译」+「应用【motion-nav-x】已启动」。
+
+
+## 成片信息（2026-12-30 更新）
+- **设备**：Android 真机（HONOR REP-AN00，Android 15，1224×2700@520dpi，60Hz）；serial/UDID 不入公开材料。
+- **渲染配置**：组件默认全分辨率（RES_SCALE=1.0），画面高清无锯齿。
+- **流程**：逐款 `cli launch ... --pagePath pages/showcase/scene?variant=<id>` → `adb shell screenrecord --bit-rate=24000000` 分段录制（11 段，每段含列表停留/进入/切 tab×2/CTA/返回）→ 同名 `.txt` 计时字幕 → `scripts/video/make_showcase_video.sh` 合成（1080×2382、25fps、烧录字幕）。
+- **成片**：`docs/marketplace/assets/showcase_hd.mp4`（89.4s / 19.7MB）；精选 GIF `showcase.gif`（≈10s / 2.1MiB，README 引用）。
+- **复现**：`SHOWCASE_SIZE=1080:2382 SHOWCASE_FPS=25 ./scripts/video/make_showcase_video.sh <clips目录> docs/marketplace/assets/showcase_hd.mp4`。

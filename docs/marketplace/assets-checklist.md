@@ -94,6 +94,8 @@
 | 7–9 | `anim_{island,split,ink}_hd.mp4` | 同内容 MP4（详情页/链接备用） | 1206×370，30fps | 58–82 KB |
 | 10–19 | `shot_01_expand.png` … `shot_10_ink.png` | 10 款整页截图 | 1080×2400 | 122.5–232.9 KB |
 | 20–29 | `crop_01_expand.png` … `crop_10_ink.png` | 导航区特写（列表小图） | 1080×(310–379) | 28.7–74.7 KB |
+| 30 | `showcase_hd.mp4` | Showcase 完整演示（真机录制，含字幕） | 1080×2382 / 89.4s | 19.7 MB |
+| 31 | `showcase.gif` | 精选高光动图（README 用，完整版看 MP4） | 280px / ≈10s @9fps | 2.1 MiB |
 
 ### 规格要点
 

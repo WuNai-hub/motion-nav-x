@@ -28,6 +28,12 @@
 
 ![主题对比](docs/marketplace/assets/theme_compare.png)
 
+10 款使用场景完整演示（真机录制，89s；快捷预览见下方 GIF）：
+
+![Showcase 演示](docs/marketplace/assets/showcase.gif)
+
+完整视频：[showcase_hd.mp4](docs/marketplace/assets/showcase_hd.mp4)（1080×2382，25fps）。
+
 Tabbar 演示（点击底部导航切换上方内容界面）：
 
 ![tabbar 演示](docs/preview/tabbar-demo/tabbar_and_tap3.png)

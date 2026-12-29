@@ -14,7 +14,16 @@
 | 5 | `anim_ink_hd.gif` | 切换动效：墨滴相连 | 1206×370 | 25fps、86 帧/3.6s | 618 KB |
 | 6 | `theme_compare.png` | 主题能力（默认 vs preset dark） | 1112×1293 | PNG | 186 KB |
 
-## 视频（MP4，用于详情页链接/仓库内嵌说明）
+## Showcase 演示视频（Android 真机录制合成）
+
+| 文件 | 内容 | 尺寸/时长 | 参数 | 大小 |
+|---|---|---|---|---|
+| `showcase_hd.mp4` | 10 款使用场景完整演示（列表→进入场景→切 tab→二级页隐藏→返回恢复） | 1080×2382 / 89.4s | H.264 25fps CRF18，真机 REP-AN00（Android 15，60Hz）录屏 + 烧录字幕 | 19.7 MB |
+| `showcase.gif` | 精选高光（每款 ~0.9s，共约 10s） | 280×~638 @9fps | 128→64 色 bayer；**完整动效请观看 MP4** | 2.1 MiB |
+
+> 合成脚本：`scripts/video/make_showcase_video.sh`（支持 `.txt`/`.srt` 字幕）；分镜见 `docs/showcase-video.md`。
+
+## 主题/单款视频（MP4，用于详情页链接/仓库内嵌说明）
 
 | 文件 | 内容 | 尺寸 | 参数 | 大小 |
 |---|---|---|---|---|
