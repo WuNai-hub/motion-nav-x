@@ -81,6 +81,7 @@ MX Bottom Nav 是一款面向 **uni-app x（蒸汽模式）** 的底部导航组
 | `modelValue` | string | `''` | 当前选中项的 `key`，配合 `v-model` |
 | `motion` | boolean | `true` | 关闭后切换直接落到终态（无动画） |
 | `paused` | boolean | `false` | 暂停本实例动画（滚动/离屏冻结，恢复后续播） |
+| `renderScale` | number \| null | `null` | 渲染分辨率系数（默认 1.0=原生 dpr，高清优先）；低档设备传 0.8 / 0.6 降负载 |
 | `theme` | `MXNavTheme \| null` | `null` | 主题覆盖对象，18 个可选 token；`null` = 各款内置默认（零回归） |
 | `preset` | string | `'light'` | 内置预设：`light`（= 现状默认）/ `dark` / `brand`；不跟随系统暗色 |
 

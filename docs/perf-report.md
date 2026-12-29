@@ -340,7 +340,7 @@
 
 - **口径说明（重要）**：`avg = perfSpan / perfFrames` 是 rAF 回调的**平均帧间隔**。本机活动模式为 60Hz（vsync 16.67ms），因此该指标在真机上以约 16ms 为下限——表中 15.8–16.6ms 表示动画全程跟得上 vsync（无掉帧间隔），**不能**据此分辨各款在 16ms 以下的差异；模拟器 `swiftshader_indirect` 软件渲染下该值 19.3–25.5ms，即超出 16.67ms 预算、出现掉帧间隔。
 - 结论：真机硬件光栅下 5 款抽样动画**均未出现超过单帧预算的间隔**，与模拟器「blocked（均值 >20ms）」形成对照；但真机口径受 vsync 下限约束，无法给出更细的性能排序。
-- 画布参数抽样：island `css=337.0x111.6 draw=188.7x62.5 backing=613x203`；spot `css=337.0x93.4 backing=613x170`（与 `RES_SCALE=0.56` 设置一致）。
+- 画布参数抽样：island `css=337.0x111.6 draw=188.7x62.5 backing=613x203`；spot `css=337.0x93.4 backing=613x170`（该组数据采于当时默认 `RES_SCALE=0.56`；现行默认已改为 1.0，见 §13）。
 - 原始日志：`realperf_b1_{island,line,flip}.log` / `realperf_b2_{spot,ink}.log`（本地临时采集目录，不入库）。
 
 ### 12.4 真机 safe-area 表现
@@ -360,3 +360,30 @@
 - Android 真机点击链路与「点击切换 + 底栏隐藏 / 显示」三段式交互全部复现，选中态跨页面往返保持。
 - 真机 5 款抽样动画均以 ≤16.6ms 的帧间隔跟住 60Hz vsync，未见超预算间隔；模拟器口径的性能缺口主要由软件渲染造成。
 - 文档与代码无变更（仅新增本节与证据图 / README 一行）；全量 21 个 `.uts/.uvue` `cli lsp lint` 0 诊断；交付态 `DEBUG_PERF=false`、`DEBUG_LOG=false`。
+
+## 13. 真机高清化：默认渲染分辨率 1.0 与 renderScale prop
+
+### 13.1 背景
+用户反馈 Android 真机上导航条模糊/有锯齿。根因：此前为迁就模拟器（软件光栅）性能把全局 `RES_SCALE` 逐步降到 0.56，canvas 绘制尺寸小于物理像素后由外层 view 放大，高密度屏（1224×2700@520dpi）上表现为发虚+锯齿。而 §12 真机帧耗时仅 ~16ms（60Hz vsync 封顶），说明真机 GPU 有余量。
+
+### 13.2 五档对比实验（Android 真机 REP-AN00 / Android 15 / 60Hz）
+| RES_SCALE | 边缘梯度能量 island / line（越大越锐利） | anim 末 5 中位 | gfxinfo janky | p95 | 目检 |
+|---|---|---|---|---|---|
+| 0.56 | 4.90 / 4.22 | ~16ms | — | — | 可见发虚 |
+| 0.62 | 4.92 / 4.24 | — | — | — | 略改善 |
+| 0.70 | 4.96 / 4.28 | — | — | — | 继续改善 |
+| 0.80 | 4.99 / 4.30 | — | — | — | 明显更锐利 |
+| **1.0** | **5.09 / 4.34** | **16.0ms** | **2.13%** | **12ms** | **最清晰，边缘干净** |
+
+- 1.0 档为原生全分辨率（drawDpr = 设备 dpr），无放大插值，锐度最优；真机 `dumpsys gfxinfo io.dcloud.uniappx`：Total frames 188，Janky 4（2.13%），p95 12ms，p99 19ms → 判定无可见掉帧。
+- 结论：**全局默认 `RES_SCALE` 由 0.56 回调到 1.0**（高清优先）；模拟器弱性能场景可用新增的 `renderScale` prop 局部降档。
+
+### 13.3 renderScale prop（宿主）
+- `renderScale: Number | null`，`null`/非正数 = 全局默认（现 1.0）；传入即覆盖（如 0.8/0.6）。有效像素密度 = drawDpr × renderScale。
+- 实现：`resolveRenderScale()` 计算 → drawW/H、backing、命中兜底换算全部按 resScale；`watch(renderScale)` 触发重建 backing 并重绘。
+- 用法：`<mx-bottom-nav variant="island" :render-scale="0.7" />`（低端机降负载，保持布局不变）。
+
+### 13.4 回归与证据
+- lint 全量 0 诊断；DEBUG false；iOS 模拟器 iPhone 16 Pro 截图核对正常（`docs/preview/device/device_ios_island_hd.png`）。
+- 证据：`docs/preview/device/sharp_compare_line.png`（5 档横排对比）、`sharp_10_island.png`（1.0 档样张）、`device_ios_island_hd.png`。
+- 备注：模拟器口径的历史性能数据（§10–§12 表格）基于 0.56 档采集，若需对齐新默认需重采；本轮先以真机高清为准。

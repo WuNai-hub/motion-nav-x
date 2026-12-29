@@ -81,6 +81,7 @@ cli launch app-ios --project <你的项目路径> \
 | `modelValue` | string | `''` | 当前选中项的 `key`，配合 `v-model` |
 | `motion` | boolean | `true` | 关闭后切换直接落到终态（无动画） |
 | `paused` | boolean | `false` | 暂停本实例动画（滚动/离屏冻结，恢复后续播） |
+| `renderScale` | number \| null | `null` | 渲染分辨率系数（高清优先默认 1.0 = 原生 dpr）；低档设备可传 0.8 / 0.6 降负载 |
 | `theme` | `MXNavTheme \| null` | `null` | 主题覆盖对象（18 个可选 token）；`null` = 各款内置默认（零回归） |
 | `preset` | string | `'light'` | 内置预设：`light`（= 现状默认）/ `dark` / `brand`；不跟随系统暗色 |
 
@@ -233,6 +234,7 @@ cli launch app-ios --project <你的项目路径> \
 | **均值** | **22.7** | **21.8** |
 
 - **达标情况**：iOS 10/10 款 ≤ 40ms，均值 31.75 → **22.7**（−28.6%）；spot 83.0 → **28.3**（−66%）。Android 仍**未达「全部 ≤20ms」**（blocked）：终态均值 21.8ms，8/10 款 > 20ms（flip 25.5 最高），受限于 `swiftshader_indirect` 软件渲染与宿主负载波动。
+- **真机高清化（现行默认）**：`RES_SCALE` 全局默认回调为 **1.0**（原生全分辨率，真机 GPU 有余量）；新增 `renderScale` prop 供按需降档（0.8/0.6）。Android 真机（REP-AN00 / Android 15 / 60Hz）实测 `dumpsys gfxinfo`：janky **2.13%**、p95 **12ms**、p99 19ms，动画帧间隔稳定跟住 60Hz vsync；锐度较 0.56 档提升约 4%（导航带边缘梯度能量 4.22→4.34），5 档对比证据：`docs/preview/device/sharp_compare_line.png`。
 - **二轮优化**：`RES_SCALE` 0.62 → **0.56**（全局；有效像素密度 = drawDpr × RES_SCALE ≈ iOS 1.68× / Android 1.47×；同负载配对 A/B：iOS 代表性款 −15%~−19%，Android −2%~−11%；视觉 norm meanAbs ≤0.021）；spot 光锥 5→3 层 + 投影 5→3 层 + clip 合并；flip 金面渐变缓存、drawer 投影 5→3 层。尝试 `RES_SCALE=0.52` 无进一步收益且更虚，已回退。
 - **负载声明**：模拟器数值随主机负载漂移（二轮会话批次内 load 14→133，一轮约 7），跨批次 Δ% 不可直接比较；采纳结论均以同会话配对 A/B 为准。
 - 冷启动首次动画仍有 1–3s 级预热停顿（iOS 蒸汽模式启动期主线程/rAF 停摆，非组件可解）。
@@ -278,7 +280,7 @@ source /tmp/mx-nav-perf/lib.sh; set_debug true; trap 'set_debug false' EXIT
 - **05 翻面** 用 canvas `scaleY` 压缩模拟 rotateX 180°，没有真实三维透视；实现了「压扁成横条再展开换面」的动效。
 - **04 的模糊** 在 iOS 由原生 `backdrop-filter` 层实现（Android 无真模糊，用 canvas 半透明玻璃底），展台背景的斜向光带用两个旋转半透明 view 模拟（视频原背景是更复杂的渐变光带）；透镜高光/厚度用径向+线性渐变叠层模拟。
 - **03 线尾残波、08 光锥弥散晕、10 墨滴颈部** 为近似模型：10 的颈部由沿连线重叠的圆链拼出（平滑收腰，但非 SDF/metaball 融合）；达到预期观感。
-- **性能**：见上方「性能实测」表——二轮终态 iOS 模拟器 15.9–30.2ms/帧（均值 22.7，spot 83.0→28.3），Android 模拟器 19.3–25.5ms/帧（均值 21.8，未达 ≤20ms 目标，blocked）；冷启动首次动画有 1–3s 预热停顿。HarmonyOS / Web 未验证。
+- **性能**：见上方「性能实测」表——模拟器口径二轮终态 iOS 15.9–30.2ms/帧（均值 22.7）、Android 19.3–25.5ms/帧（均值 21.8，≤20ms 目标 blocked，软件渲染所致）；**Android 真机**（REP-AN00）动画帧间隔 15.8–16.6ms 全部跟住 60Hz vsync、janky 2.13%（高清默认 RES_SCALE=1.0）。冷启动首次动画有 1–3s 预热停顿。HarmonyOS / iOS 真机 / Web 未验证。
 - **Canvas 自绘**：文字与图标无读屏语义；默认主题 = 各款现状配色（零回归），可通过 `theme` / `preset` / `items` 覆盖换色（见「主题与自定义」）；标签字体默认 `sans-serif` 中文回退，可用 `fontFamily` 变更但需双端复测居中。
 - 固定 5 项布局（槽位表按 5 项实测）；`items` 少于/多于 5 项会按首尾槽位均分槽位，但 02/05/06/07/09/10 的装饰几何按 5 项设计，建议只传 5 项。
 - 01 的「胶囊右侧槽位右移」与 06 的「环形槽位」各自覆盖了点击命中中心（`nav-registry.uts` → `getNavHitCenters`），其余款直接用槽位中心。

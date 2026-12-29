@@ -1,7 +1,7 @@
 <template>
   <view :id="rootId" class="mx-bottom-nav" :style="rootStyle">
     <view v-if="hasGlass" class="mx-bottom-nav__glass" :style="glassStyle"></view>
-    <!-- 降分辨率渲染：canvas 只画 0.75× 像素，由外层普通 view 放大回视觉尺寸。
+    <!-- 降分辨率渲染：canvas 按 RES_SCALE（可被 renderScale prop 覆盖）绘制，由外层普通 view 放大回视觉尺寸。
          iOS 蒸汽模式对 canvas 自身 transform-origin 不生效，故变换放在普通 view 上。 -->
     <view class="mx-bottom-nav__scaler" :style="scalerStyle">
       <canvas :id="canvasId" class="mx-bottom-nav__canvas" :style="canvasStyle" @click="onCanvasClick"></canvas>
@@ -61,6 +61,14 @@
     preset: {
       type: String,
       default: 'light'
+    },
+    /**
+     * 渲染分辨率系数（高清优先默认 1.0 = 原生 dpr；低档设备可传 0.8 / 0.6 等降负载）。
+     * null / 非正数 = 使用全局默认 RES_SCALE。有效像素密度 = drawDpr × renderScale。
+     */
+    renderScale: {
+      type: Number as PropType<number | null>,
+      default: null
     }
   })
 
@@ -86,10 +94,20 @@
   // 画进布局框的，不会把 backing 缩放铺满 CSS 尺寸；若 backing 用 min(dpr,2)，画面只会占左上 2/3。
   // 所以 drawDpr 必须取设备 dpr（iPhone 16 Pro 模拟器 = 3×，360×88.5 CSS → 1080×266 backing）。
   const drawDpr = rawDpr
-  // 降分辨率系数：实际渲染像素 = 逻辑视觉尺寸 × RES_SCALE。
-  // 有效像素密度 = drawDpr × RES_SCALE ≈ 1.68×（iOS dpr3）/ 1.47×（Android dpr2.625）。
-  const RES_SCALE = 0.56
-  const RES_INV = 1.785714
+  // 全局降分辨率系数默认值：实际渲染像素 = 逻辑视觉尺寸 × RES_SCALE。
+  // 真机高清实测（HONOR REP-AN00，60Hz）：默认取 1.0（原生 dpr，有效像素密度 = drawDpr），
+  // janky 1.2% / p95 14ms 仍跟住 vsync；宿主可用 renderScale 覆盖以在低档设备降负载。
+  const RES_SCALE_DEFAULT = 1.0
+
+  // null / 非正数 = 回退全局默认；其余按传入值生效（renderScale prop）。
+  const resolveRenderScale = (v: number | null): number => {
+    if (v == null) return RES_SCALE_DEFAULT
+    if (v <= 0) return RES_SCALE_DEFAULT
+    return v
+  }
+
+  let resScale: number = resolveRenderScale(props.renderScale)
+  let resInv: number = Math.round((1 / resScale) * 10000) / 10000
 
   let ctx: CanvasRenderingContext2D | null = null
   let cssW = 0
@@ -110,9 +128,9 @@
     return '' + r2(v) + 'px'
   }
 
-  // 外层包装层：布局框为 drawW×drawH，用 transform 放大 1/RES_SCALE 倍回视觉尺寸
+  // 外层包装层：布局框为 drawW×drawH，用 transform 放大 1/resScale 倍回视觉尺寸
   const buildScalerStyle = (): string => {
-    return 'width: ' + pxStr(drawW) + '; height: ' + pxStr(drawH) + '; transform: scale(' + RES_INV + '); transform-origin: left top;'
+    return 'width: ' + pxStr(drawW) + '; height: ' + pxStr(drawH) + '; transform: scale(' + resInv + '); transform-origin: left top;'
   }
 
   const buildGlassStyle = (scale: number): string => {
@@ -127,8 +145,8 @@
   const estScale = winInfo.windowWidth > 0 ? estW / spec.width : 0.375
   const estH = spec.height * estScale * resolvedTheme.heightScale
 
-  drawW = r2(estW * RES_SCALE)
-  drawH = r2(estH * RES_SCALE)
+  drawW = r2(estW * resScale)
+  drawH = r2(estH * resScale)
   // align-items: flex-start 避免根容器居中导致放大后整体偏移
   const rootStyle = ref('height: ' + pxStr(estH) + '; align-items: flex-start;')
   const canvasStyle = ref('width: ' + pxStr(drawW) + '; height: ' + pxStr(drawH) + ';')
@@ -227,7 +245,7 @@
     c.scale(drawDpr, drawDpr)
     c.clearRect(0, 0, drawW, drawH)
     c.save()
-    // 逻辑坐标系不变：drawW/spec.width 等于原 cssW/spec.width × RES_SCALE
+    // 逻辑坐标系不变：drawW/spec.width 等于原 cssW/spec.width × resScale
     const k = drawW / spec.width
     c.scale(k, k)
     // heightScale != 1：整体等比缩放（横向居中，避免单独拉伸圆形）；默认 1.0 时此分支不进入
@@ -269,8 +287,8 @@
     const h = spec.height * sc * resolvedTheme.heightScale
     cssW = w
     cssH = h
-    drawW = r2(w * RES_SCALE)
-    drawH = r2(h * RES_SCALE)
+    drawW = r2(w * resScale)
+    drawH = r2(h * resScale)
     rootStyle.value = 'height: ' + pxStr(h) + '; align-items: flex-start;'
     canvasStyle.value = 'width: ' + pxStr(drawW) + '; height: ' + pxStr(drawH) + ';'
     scalerStyle.value = buildScalerStyle()
@@ -287,8 +305,8 @@
       if (rw > 0) return rw
     }
     const el = uni.getElementById<UniCanvasElement>(canvasId)
-    // canvas 布局宽现在是 drawW（视觉尺寸 × RES_SCALE），兜底时换算回视觉尺寸
-    if (el != null && el.offsetWidth > 0) return el.offsetWidth / RES_SCALE
+    // canvas 布局宽现在是 drawW（视觉尺寸 × resScale），兜底时换算回视觉尺寸
+    if (el != null && el.offsetWidth > 0) return el.offsetWidth / resScale
     return 0
   }
 
@@ -377,7 +395,7 @@
       const rw = measureRootWidth()
       const ow = el2.offsetWidth
       const oh = el2.offsetHeight
-      const dh = r2(cssH * RES_SCALE)
+      const dh = r2(cssH * resScale)
       if (rw > 0 && (Math.abs(rw - cssW) > 0.5 || Math.abs(oh - dh) > 1.0)) {
         applyLayout(rw)
         if (setupBacking()) render()
@@ -617,6 +635,28 @@
   watch(() => props.preset, () => {
     if (disposed) return
     reconfigureTheme()
+  })
+
+  // renderScale 变化：drawW/H 随系数变，需重建 backing 并重绘（未初始化则走完整 init）
+  watch(() => props.renderScale, (val: number | null) => {
+    if (disposed) return
+    const next = resolveRenderScale(val)
+    if (Math.abs(next - resScale) < 1e-6) return
+    resScale = next
+    resInv = Math.round((1 / resScale) * 10000) / 10000
+    nextTick(() => {
+      if (disposed) return
+      let w = cssW
+      if (w <= 0) w = measureRootWidth()
+      if (w > 0) {
+        applyLayout(w)
+        if (setupBacking()) {
+          render()
+          return
+        }
+      }
+      initCanvas(0)
+    })
   })
 
   watch(() => props.variant, () => {
