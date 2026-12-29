@@ -297,3 +297,66 @@
 
 - 脚本口径已对齐：`lib.sh steady_median` 按时间序剔除首条、再取末 5 条中位数（修正了此前先排序再剔首条导致把离群尾值计入的问题）。
 - 证据日志：`ios_r3_ios_spot.log` / `and_r3b_and_spot.log`（本地临时采集目录，不入库）；两端 DEBUG 开关测量后均复位为 `false`。
+
+## 12. 真机实测（2026-12-29，Android）
+
+### 12.1 设备与口径
+
+| 项 | 值 |
+|---|---|
+| 型号 / 系统 | HONOR REP-AN00 / Android 15（SDK 35） |
+| 屏幕 | 1224×2700 @520dpi（CSS ≈ 376.6×830.8），活动刷新率 60Hz |
+| 宿主负载 | 采集批次 1-min load 17.6→18.8 / 15.6→14.3（仅相对参考） |
+| 启动 | HBuilderX 5.39 `cli launch app-android`，页面 `/pages/index/index`（帧耗时）/ `/pages/showcase/*`（点击链路） |
+| 取值 | 同 §10/§11：`variant=<id>&auto=1200`，采 10s，剔除首条预热后取末 5 条中位 |
+
+- 全部 launch 经 `/tmp/mx-nav-perf/launch.lock` 串行化，相邻 launch ≥4s；真机 serial 只经环境变量注入，不写入仓库文件。
+- 采集期间 `DEBUG_PERF=true`/`DEBUG_LOG=true`（脚本管理），结束后复位 `false`；5 款采集日志均无 `[mx-nav-err]` / Error / Exception。
+
+### 12.2 点击链路（`pages/showcase/list` → `scene` → `detail` → 返回）
+
+三段式「点击切换 + 隐藏 / 显示」均在真机复现，坐标为物理像素（1224×2700）：
+
+| 步骤 | 坐标 (x,y) | 结果 | 日志 |
+|---|---|---|---|
+| list 点 island 卡片 | (607, 1161) | 进入场景页 | `[showcase-scene] onLoad variant=island scene=潮玩社区 · 夜间模式` |
+| 点底栏第 2 槽位 | (367, 2417) | 面板切到「发现」，选中态移动 | `[showcase-scene] change key=discover index=1` |
+| 点底栏第 4 槽位 | (760, 2417) | 面板切到「收藏」，选中态移动 | `[showcase-scene] change key=bookmark index=3` |
+| 点 CTA「查看下一页 · 详情」 | (607, 1056) | 进入二级页，**底栏不可见** | `[showcase-detail] onLoad from=island tab=bookmark` |
+| 点「返回场景页（navigateBack）」 | (597, 1911) | 返回场景页，**底栏恢复**且选中态保持「收藏」 | 页面栈弹出，状态行仍为 `当前：收藏` |
+
+- 补充：系统返回键（`input keyevent 4`）同样恢复到场景页并保持选中态。
+- 证据图：`docs/preview/device/android_click_0{1..6}_*.png`（list / scene island / tab2 / tab4 / detail 无底栏 / 返回恢复）。
+
+### 12.3 真机帧耗时（末 5 条中位，ms/帧）
+
+| # | 款 | 真机（REP-AN00 / Android 15） | Android 模拟器（二轮，§10.4） |
+|---|---|---|---|
+| 02 | island | 16.6 | 19.3 |
+| 03 | line | 16.2 | 20.7 |
+| 05 | flip | 16.0 | 25.5 |
+| 08 | spot | 16.0 | 21.7 |
+| 10 | ink | 15.9 | 20.4 |
+
+- **口径说明（重要）**：`avg = perfSpan / perfFrames` 是 rAF 回调的**平均帧间隔**。本机活动模式为 60Hz（vsync 16.67ms），因此该指标在真机上以约 16ms 为下限——表中 15.8–16.6ms 表示动画全程跟得上 vsync（无掉帧间隔），**不能**据此分辨各款在 16ms 以下的差异；模拟器 `swiftshader_indirect` 软件渲染下该值 19.3–25.5ms，即超出 16.67ms 预算、出现掉帧间隔。
+- 结论：真机硬件光栅下 5 款抽样动画**均未出现超过单帧预算的间隔**，与模拟器「blocked（均值 >20ms）」形成对照；但真机口径受 vsync 下限约束，无法给出更细的性能排序。
+- 画布参数抽样：island `css=337.0x111.6 draw=188.7x62.5 backing=613x203`；spot `css=337.0x93.4 backing=613x170`（与 `RES_SCALE=0.56` 设置一致）。
+- 原始日志：`realperf_b1_{island,line,flip}.log` / `realperf_b2_{spot,ink}.log`（本地临时采集目录，不入库）。
+
+### 12.4 真机 safe-area 表现
+
+- 状态栏 inset 顶部 124px；底部手势区 72px（手势条位于 y=2628–2700）。
+- `scene` / `tabbar` 页按 `safeAreaInsets.bottom` 加下 padding，手写底栏落在手势条上方，截图未见遮挡、裁切或异常留白；总览页滚动内容亦未被底栏/手势区遮挡。
+- 证据图：`docs/preview/device/android_device_overview.png`、`android_device_tabbar.png`、`android_perf_stage_line.png`。
+
+### 12.5 iOS 真机（本轮仅试部署一次）
+
+- 命令：`cli launch app-ios --project <pwd> --deviceId <iPhone UDID> --pagePath /pages/showcase/scene --pageQuery "variant=island"`。
+- 原文摘要：`未检测到指定设备 <iPhone UDID>`；`xcrun xctrace list devices` 将该 iPhone 列为 **Devices Offline**。
+- 结论：本轮失败原因为**设备离线（未连接 / 未信任）**而非签名或证书错误；需用户连接设备、完成信任并开启开发者模式后再行真机部署。日志：`本地临时采集目录/device_ios_real.log`（不入库）。未做重复重试。
+
+### 12.6 结论
+
+- Android 真机点击链路与「点击切换 + 底栏隐藏 / 显示」三段式交互全部复现，选中态跨页面往返保持。
+- 真机 5 款抽样动画均以 ≤16.6ms 的帧间隔跟住 60Hz vsync，未见超预算间隔；模拟器口径的性能缺口主要由软件渲染造成。
+- 文档与代码无变更（仅新增本节与证据图 / README 一行）；全量 21 个 `.uts/.uvue` `cli lsp lint` 0 诊断；交付态 `DEBUG_PERF=false`、`DEBUG_LOG=false`。

@@ -202,6 +202,7 @@ cli launch app-ios --project <你的项目路径> \
 
 - **iOS 模拟器**：HBuilderX 5.39，iPhone 16 Pro（iOS 18.6，dpr=3）；10 款静止态视觉核对（证据图内部归档，未随仓库公开），10 款动画稳态逐款采集，过渡帧连拍核对（`docs/preview/transition_frames_final.jpg`），点击命中、`v-model`、`motion=false` 均实测。
 - **Android 模拟器**：Android 14 专用 AVD（1080×2400，dpr=2.625，`swiftshader_indirect`）；10 款静止态视觉核对（证据图内部归档，未随仓库公开）、10 款动画日志（≥12 条/款）、`adb shell input tap` 命中（`docs/preview/android_tap_hit.jpg`）、总览页滚动均 PASS。
+- **Android 真机**：HONOR REP-AN00 / Android 15（1224×2700 @520dpi）；`/pages/showcase` 点击链路（列表 → 场景页 → 底栏第 2/4 槽位切换 → 二级页底栏不可见 → `navigateBack` 恢复且选中态保持）逐段截图实测；island/line/flip/spot/ink 各采 10s，末 5 条中位 ≤16.6ms/帧（跟住 60Hz vsync）。证据图见 `docs/preview/device/`，明细见 [`docs/perf-report.md`](docs/perf-report.md) §12。
 - **崩溃回归**：iOS split/flip 的 arcTo SIGABRT 已改为三次贝塞尔圆角（nav-math.uts）修复，各连续 6 次无崩溃（`docs/preview/visual_regression/`）。
 - **主题化（10/10）**：`theme` / `preset` / `items` 单项覆盖已在 10 款全部接线；默认主题（不传参）逐像素对照 **meanAbs ≤ 0.005**，性能波动 ≤5%，10 款 lint 0 诊断。自定义/preset/单项覆盖的双端证据截图见 `docs/preview/extensibility/`（原始采集于本地临时工作目录，不入库）。
 - 所有 `.uts` / `.uvue` 文件通过 `cli lsp lint` 0 诊断；两端终态日志无 `[mx-nav-err]` / Error / Exception；交付状态 `DEBUG_PERF=false`、`DEBUG_LOG=false`。
