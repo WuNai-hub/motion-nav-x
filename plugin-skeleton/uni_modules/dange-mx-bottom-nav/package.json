@@ -1,0 +1,95 @@
+{
+  // ============================================================
+  // 已按 2026-12-28 已定信息回填的发布骨架（plugin-skeleton）。
+  // 已定：作者 蛋哥（dange）、插件 ID dange-mx-bottom-nav、MIT、免费、
+  //       仓库 github:WuNai-hub/motion-nav-x。
+  // 发布前仍需：官方核对插件 ID 唯一性、真机兼容矩阵复核、详情页素材补齐。
+  // 字段规范来源：docs/plugin-publish-checklist.md §3.2
+  // （DCloud uni_modules 文档 + HBuilderX 4.71+ 新规范）。
+  // 若 HBuilderX 导入时对注释报错，可全文删除以 // 开头的行。
+  // ============================================================
+
+  // 必填：插件 ID = 目录名，格式「作者ID-插件英文名」。
+  // 作者ID ≥ 2 字符，仅英文数字，禁用 DCloud / uni 关键字。
+  // 【占位待官方唯一性核对】dange 为暂定作者 ID。
+  "id": "dange-mx-bottom-nav",
+
+  // 必填：插件市场显示名。作者「蛋哥」在 readme/license/changelog 注明。
+  "displayName": "MX Bottom Nav",
+
+  // 必填：语义化版本，每次发布递增。
+  "version": "1.0.0",
+
+  // 必填：一句话简介。
+  "description": "uni-app x 蒸汽模式 canvas 自绘底部导航，10 款动效 variant，零图片零依赖",
+
+  // 必填：关键词，≤ 5 个。
+  "keywords": ["底部导航", "tabbar", "canvas", "蒸汽模式", "uni-app x"],
+
+  // 必填：源码仓库地址。
+  "repository": "github:WuNai-hub/motion-nav-x",
+
+  // 建议按实际验证过的环境复核后填写。
+  "engines": {
+    "HBuilderX": "^5.39.0",
+    "uni-app": "^4.1.0",
+    "uni-app-x": "^5.39.0"
+  },
+
+  "dcloudext": {
+    // 分类；若发布界面已选分类，此项可不填。
+    "category": ["前端组件", "通用组件"],
+
+    // ⚠️ 未验证：uvue 组件的确切 type 字符串未在官方文档中列出
+    //（已知 vue 组件为 component-vue），发布前以 HBuilderX 发布界面下拉项为准。
+    "type": "component-uvue",
+
+    // 免费插件：普通授权版 0.00 元（前端组件不支持付费，已定免费）。
+    "sale": {
+      "regular": { "price": "0.00" },
+      "sourcecode": { "price": "0.00" }
+    },
+
+    // 审核沟通用联系方式，建议填写（QQ/微信/邮箱等）。【待用户确认】
+    "contact": { "qq": "" },
+
+    // 必填：隐私/权限声明。本项目无广告、不采集数据、不申请权限、不联网。
+    "declaration": {
+      "ads": "无",
+      "data": "插件不采集任何数据，不访问网络",
+      "permissions": "无"
+    },
+
+    // ★ 蒸汽模式支持标记（HBuilderX 4.71+）：√ 支持 / x 不支持 / - 不确定。
+    "vapor": "√",
+
+    // 无 npm 发布时留空。
+    "npmurl": ""
+  },
+
+  "uni_modules": {
+    // 插件依赖的其他 uni_modules，本插件无依赖。
+    "dependencies": [],
+
+    "platforms": {
+      "client": {
+        // 说明：本插件仅面向 uni-app x（蒸汽模式），故只声明 "uni-app-x"；
+        // 旧版 uni-app（vue/nvue/小程序/Web）不适用，不再列出（列出亦应全为 x）。
+        // ⚠️ 以下 √/x/- 均为占位，必须按真机实测结果修正（清单 §5.2）：
+        //   iOS / Android 已按模拟器口径验证，真机适配持续验证中；HarmonyOS / Web / 各小程序未适配。
+        "uni-app-x": {
+          "web": { "safari": "-", "chrome": "-" },
+          "app": {
+            "android": { "minVersion": "5.0", "extVersion": "1.0.0" },
+            "ios": { "minVersion": "12.0", "extVersion": "1.0.0" },
+            "harmony": "x"
+          },
+          "mp": { "weixin": "x" }
+        }
+      }
+    },
+
+    // 按需注入（tree shaking）；与平台实测结果保持一致后使用。
+    "treeShaking": { "app": { "android": true, "ios": true, "harmony": false }, "web": false }
+  }
+}

@@ -1,0 +1,26 @@
+MX Bottom Nav（插件 ID：dange-mx-bottom-nav，版本 1.0.0）· 发布后台关键词与分类建议
+
+一、关键词（5 个，中英对照）
+1. 底部导航 / bottom navigation
+2. tabbar / tab bar
+3. canvas 自绘 / canvas drawing
+4. 蒸汽模式 / uni-app x vapor
+5. 动效导航 / animated navigation
+
+说明：
+- package.json 现有 keywords 为「底部导航 / tabbar / canvas / 蒸汽模式 / uni-app x」，与上表语义一致；若后台要求关键词完全等于 package.json.keywords，直接填现有 5 个即可。
+- 关键词数量上限 5 个，优先保留「底部导航」「tabbar」「canvas」「uni-app x」这类搜索量大的词。
+- 备用词（不进关键词，可放详情页正文）：uvue、自定义 tabbar、底部选项卡、无依赖组件、玻璃拟态、主题切换。
+
+二、分类建议
+- 主分类：前端组件
+  - 细分：uvue 组件（package.json 的 dcloudext.type 现为 "component-uvue"，该字符串未获官方确认，发布界面以下拉项实际选项为准）
+- 次要分类：通用组件（package.json 的 dcloudext.category 已包含 ["前端组件", "通用组件"]）
+- 平台标记：uni-app x = √（蒸汽模式 vapor = √）；鸿蒙 / Web / 小程序不建议标 √（未验证或不支持）
+
+三、填写提示
+- 标题：MX Bottom Nav
+- 副标题：uni-app x 蒸汽模式专用 · 10 款 canvas 自绘底部导航（≤40 字）
+- 详情页文案：见 docs/marketplace/listing.md
+- 素材清单：见 docs/marketplace/assets-checklist.md
+- repository：github:WuNai-hub/motion-nav-x（暂定，以实际上架为准）
