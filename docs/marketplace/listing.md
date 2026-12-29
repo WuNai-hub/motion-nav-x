@@ -32,8 +32,8 @@ MX Bottom Nav 是面向 **uni-app x（蒸汽模式）** 的底部导航组件：
 
 | 平台 | 支持情况 | 说明 |
 |---|---|---|
-| uni-app x · App iOS | ✅ 已验证（模拟器口径；真机适配持续验证中） | HBuilderX 5.39 / iOS 18.6 模拟器（iPhone 16 Pro） |
-| uni-app x · App Android | ✅ 已验证（模拟器口径；真机适配持续验证中；性能目标 blocked） | Android 14 AVD（1080×2400，软件渲染） |
+| uni-app x · App iOS | ✅ 已验证（模拟器口径）；真机适配持续验证中 | HBuilderX 5.39 / iOS 18.6 模拟器（iPhone 16 Pro） |
+| uni-app x · App Android | ✅ 已验证（模拟器 + **真机**）；软件渲染下原 ≤20ms 目标 blocked | Android 14 AVD（软件渲染）；真机 HONOR REP-AN00 / Android 15（1224×2700@520dpi，60Hz） |
 | uni-app x · 鸿蒙 HarmonyOS | ❌ 未适配 / 未验证 | `package.json` 中标为不支持 |
 | uni-app x · Web | ❌ 未验证 | 04 的毛玻璃在 Web 可走原生 backdrop-filter，但整体未验证 |
 | 各小程序 | ❌ 不支持 | 依赖 uni-app x 与 canvas 2D |
@@ -127,7 +127,7 @@ MX Bottom Nav 是面向 **uni-app x（蒸汽模式）** 的底部导航组件：
 
 1. **固定 5 项布局**：槽位表按 5 项实测，`items` 少于/多于 5 项会按首尾槽位均分槽位，但 02 / 05 / 06 / 07 / 09 / 10 的装饰几何按 5 项设计，**建议只传 5 项**。
 2. **毛玻璃差异**：04 磨砂透镜的真模糊仅在 **iOS（及 Web）** 由原生 `backdrop-filter` 提供；**Android 回退为 canvas 半透明玻璃底**（无真模糊，其余观感一致），VDOM 模式下同样退化。Android-only 产品请谨慎选择该款。
-3. **性能口径（模拟器数据，非真机指标）**：二轮稳态中位数 iOS 约 **15.9–30.2ms/帧**（均值 22.7）、Android 约 **19.3–25.5ms/帧**（均值 21.8）。iOS 10/10 款 ≤40ms，均值较一轮 31.75 下降 28.6%，`spot` 83.0→28.3ms；Android **未达「全部 ≤20ms」目标（blocked）**，受模拟器软件渲染与宿主负载影响。冷启动首次动画仍有 1–3s 级预热停顿。真机表现随设备与负载不同，以下均为模拟器口径，数据仅供参考（详见 `docs/perf-report.md`）。
+3. **性能口径**：**Android 真机**（HONOR REP-AN00 / Android 15 / 60Hz，默认全分辨率 `RES_SCALE=1.0`）动画帧间隔 **15.8–16.6ms/帧全部跟住 60Hz vsync**，`dumpsys gfxinfo` janky **2.13%**、p95 **12ms**；点击链路与底栏隐藏/恢复三段式交互实测通过。**模拟器口径**（历史数据，供横向参考）：iOS 15.9–30.2ms/帧（均值 22.7，`spot` 83.0→28.3）、Android 19.3–25.5ms/帧（均值 21.8，未达「全部 ≤20ms」，受软件渲染限制，故在真机上以跟住 vsync 为准）。低端机可用 `renderScale` prop 降档（如 `:render-scale="0.7"`）。冷启动首次动画有 1–3s 级预热停顿。数据详见 `docs/perf-report.md`。
 4. **读屏语义**：Canvas 自绘的文字与图标**没有读屏语义**，无障碍场景需在组件外层自行补充语义。
 5. **平台适配**：**HarmonyOS 未适配 / 未验证**；Web 与各小程序不支持；旧版 uni-app（vue/nvue）不支持。
 6. 其他已知近似：五枚图标为手绘矢量，细节比例按各款做了适配（~1–3px 级差异）；05 翻面用 scaleY 模拟 180°、无真实 3D；03 残波、08 光锥晕、10 墨滴颈部为近似模型；标签字体默认 `sans-serif` 中文回退，改 `fontFamily` 需双端复测居中。
