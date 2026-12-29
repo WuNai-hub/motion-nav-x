@@ -1,0 +1,32 @@
+# Changelog
+
+本文件记录用户可见的行为变化（[Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格）。
+插件包内的版本记录另见 `uni_modules/dange-mx-bottom-nav/changelog.md`。
+
+## [1.0.0] - 2026-12-28
+
+### 新增
+- **10 款 canvas 自绘底部导航**：`expand / island / line / lens / flip / orbit / drawer / spot / split / ink`，零图片资源、零运行时依赖；`v-model` + `@change` 事件；按款特判的点击命中。
+- **主题系统**：`theme`（18 个可选 token：选中/未选色、条体渐变、标签色、字号/字重/字体、图标尺寸/描边、指示器色、圆角、内边距、`heightScale`、阴影强度）+ `preset`（`light` / `dark` / `brand`）+ `items` 单项覆盖（`color` / `activeColor` / `labelColor` / `iconSize`）；合并优先级为「款内置默认 < preset < theme < 单项」，不传参时与初始实现逐像素一致。
+- **播放控制**：`motion`（自动轮播开关）、`paused`（冻结 rAF，用于滚动列表场景）。
+- **Tabbar 演示页**：`/pages/tabbar/index`，点击底栏切换上方内容界面（5 屏），支持 `variant/theme/preset/active/auto` 参数。
+- **性能工具链**：`scripts/perf/`（iOS/Android 启动串行锁、截图、录屏、帧耗时采集与基线脚本）。
+- **开源与发布准备**：MIT LICENSE、CONTRIBUTING、插件化落位 `uni_modules/dange-mx-bottom-nav/`、发布清单与市场素材（`docs/marketplace/`）。
+
+### 优化
+- 渲染分辨率降至 `RES_SCALE=0.56`（外层 view 缩放 + canvas 小尺寸；有效像素密度 = drawDpr × RES_SCALE ≈ iOS 1.68× / Android 1.47×），iOS 模拟器稳态中位由均值 65.5ms/帧降至 22.7ms/帧（约 −65%）。
+- 绘制调用优化：line 颜色 LUT + 分桶合并描边；ink 阴影降层与颈部圆链降采样；spot 常量渐变缓存、光锥 5→3 层 + 投影 5→3 层 + clip 合并（iOS 83.0→28.3ms）；flip 金面渐变局部坐标缓存；drawer 投影 5→3 层；split/island/lens/orbit/expand 静态渐变与阴影层优化。
+- 总览页滑动：修复 `:scroll-top`/`@scroll` 反馈互搏、滚动期全列表重建与多 canvas 并发轮播（Android 渲染帧数 +72%，p90 −11%）。
+
+### 修复
+- `nav-ink.uts` 对 `const pieces` 再赋值导致的运行时报错（iOS/Android）。
+- iOS 原生 `DCloudUniCanvas GPath::Arc/NormalizeAngles` 断言崩溃：`roundRectPath` 的 `ctx.arcTo` 改为三次贝塞尔近似，并加入数值保护（split/flip 长跑不再 SIGABRT）。
+
+### 已知限制
+- 仅适配 **uni-app x（蒸汽模式）**；旧 uni-app（vue/nvue）、小程序、Web 不适用，HarmonyOS 未适配。
+- 建议固定 5 项布局（槽位表按 5 项实测）。
+- 04 lens 的模糊仅在 iOS 使用原生 `backdrop-filter`；Android 为半透明玻璃底回退。
+- 性能为模拟器口径（Android 未达「全部 ≤20ms」目标，blocked）；冷启动首次动画仍有预热停顿。详见 `docs/perf-report.md`。
+- canvas 自绘的文字与图标无读屏语义。
+
+[1.0.0]: https://github.com/WuNai-hub/motion-nav-x/releases/tag/v1.0.0

@@ -1,0 +1,582 @@
+<template>
+  <view class="page">
+    <!-- 顶部：场景标题（贴合该 variant 的调性） -->
+    <view class="header" :style="headerStyle">
+      <text class="kicker" :style="{ color: scene.accent }">{{ scene.no }} {{ scene.name }} · 使用场景</text>
+      <text class="title" :style="{ color: scene.dark ? '#f5f7fb' : '#17181d' }">{{ scene.sceneTitle }}</text>
+      <text class="sub" :style="{ color: scene.dark ? 'rgba(226,230,244,0.68)' : '#7a7e8c' }">{{ scene.tagline }}</text>
+      <text class="state">{{ stateLine }}</text>
+    </view>
+
+    <!-- 内容区：按 activeKey 切换 5 个面板（切 tab 时淡入上移） -->
+    <view class="content">
+      <view class="panel anim" :key="animKey" :style="'background-color: ' + scene.panelBg + ';'">
+        <scroll-view class="panel-scroll">
+          <view class="hero" :style="heroStyle">
+            <view class="hero-chip">
+              <text class="hero-chip-text">{{ activePanel.label }}</text>
+            </view>
+            <text class="hero-title">{{ activePanel.title }}</text>
+            <text class="hero-sub">{{ activePanel.sub }}</text>
+          </view>
+
+          <!-- 首屏即可见、位置明显的「下一页 / 详情」入口 -->
+          <view class="cta" @click="goDetail">
+            <text class="cta-text">查看下一页 · 详情</text>
+            <text class="cta-arrow">→</text>
+          </view>
+
+          <view
+            v-for="(row, i) in activePanel.rows"
+            :key="row.title"
+            class="row"
+            :class="i == 0 ? 'row-first' : ''"
+          >
+            <view class="row-tag" :style="{ backgroundColor: scene.accent }">
+              <text class="row-tag-text">{{ row.tag }}</text>
+            </view>
+            <view class="row-main">
+              <text class="row-title">{{ row.title }}</text>
+              <text class="row-sub">{{ row.sub }}</text>
+            </view>
+            <text class="row-arrow">›</text>
+          </view>
+          <view class="tail"></view>
+        </scroll-view>
+      </view>
+    </view>
+
+    <!-- 底部导航：motion=false，用户主动切换；切 tab 时组件落终态、内容面板播放过渡 -->
+    <view class="nav-holder" :style="navHolderStyle">
+      <mx-bottom-nav
+        :variant="variant"
+        v-model="activeKey"
+        :items="navItems"
+        :motion="false"
+        @change="onNavChange"
+      />
+    </view>
+  </view>
+</template>
+
+<script setup lang="uts">
+  /**
+   * Showcase 使用场景页：顶部场景标题 + 5 屏内容面板 + mx-bottom-nav。
+   *
+   * 页面参数（--pageQuery）：
+   * - variant=<id>：10 款之一，默认 expand（非法值回退 expand）。
+   *
+   * 交互链路：
+   * - 点底栏 → v-model 更新 activeKey → 上方内容面板切换（面板自身有过渡动画）；
+   * - 点「查看下一页 · 详情」→ uni.navigateTo('/pages/showcase/detail?from=<variant>&tab=<key>')，
+   *   二级页整页覆盖，手写底栏自然不可见；navigateBack 返回后底栏恢复显示。
+   */
+  import { MX_NAV_DEFAULT_ITEMS, MXNavItem } from '../../uni_modules/dange-mx-bottom-nav/components/mx-bottom-nav/nav-types.uts'
+  import MxBottomNav from '../../uni_modules/dange-mx-bottom-nav/components/mx-bottom-nav/mx-bottom-nav.uvue'
+
+  type PanelRow = { tag: string; title: string; sub: string }
+  type SceneTab = { key: string; label: string; icon: string; title: string; sub: string; rows: PanelRow[] }
+  type VariantScene = {
+    id: string
+    no: string
+    name: string
+    sceneTitle: string
+    tagline: string
+    accent: string
+    bgTo: string
+    panelBg: string
+    dark: boolean
+    tabs: SceneTab[]
+  }
+
+  const R = (tag: string, title: string, sub: string): PanelRow => {
+    const row: PanelRow = { tag: tag, title: title, sub: sub }
+    return row
+  }
+
+  const T = (key: string, label: string, icon: string, title: string, sub: string, pool: PanelRow[], offset: number): SceneTab => {
+    const rows: PanelRow[] = []
+    for (let i = 0; i < 4; i++) {
+      rows.push(pool[(offset + i) % pool.length])
+    }
+    const tab: SceneTab = { key: key, label: label, icon: icon, title: title, sub: sub, rows: rows }
+    return tab
+  }
+
+  const S = (
+    id: string,
+    no: string,
+    name: string,
+    sceneTitle: string,
+    tagline: string,
+    accent: string,
+    bgTo: string,
+    panelBg: string,
+    dark: boolean,
+    titles: string[],
+    subs: string[],
+    pool: PanelRow[]
+  ): VariantScene => {
+    const keys: string[] = ['home', 'discover', 'message', 'bookmark', 'person']
+    const labels: string[] = ['首页', '发现', '消息', '收藏', '我的']
+    const icons: string[] = ['home', 'discover', 'message', 'bookmark', 'person']
+    const tabs: SceneTab[] = []
+    for (let i = 0; i < 5; i++) {
+      tabs.push(T(keys[i], labels[i], icons[i], titles[i], subs[i], pool, i))
+    }
+    const scene: VariantScene = {
+      id: id,
+      no: no,
+      name: name,
+      sceneTitle: sceneTitle,
+      tagline: tagline,
+      accent: accent,
+      bgTo: bgTo,
+      panelBg: panelBg,
+      dark: dark,
+      tabs: tabs
+    }
+    return scene
+  }
+
+  // 10 款使用场景：每款的场景标题 / 调性文案 / 强调色 / 面板底色 + 5 屏静态数据
+  const scenes = ref<VariantScene[]>([
+    S(
+      'expand', '01', '伸缩标签',
+      '晨间资讯 · 五大频道',
+      '浅色克制 · 资讯 / 效率工具的主频道切换',
+      '#2f3542', '#3c4250', '#f5f7fb', false,
+      ['今日要闻', '兴趣推荐', '订阅通知', '稍后阅读', '账号中心'],
+      ['8 条更新 · 10 分钟前', '6 个频道任你挑', '3 条未读提醒', '已存 24 篇', '签到第 12 天'],
+      [
+        R('热', '今日热点', '小编精选 8 条'),
+        R('财', '市场早报', '三大指数高开'),
+        R('科', '科技速递', '新芯片正式发布'),
+        R('体', '赛事集锦', '决赛精彩回顾'),
+        R('生', '生活贴士', '应季养生建议'),
+        R('专栏', '专栏更新', '3 位作者新作')
+      ]
+    ),
+    S(
+      'island', '02', '浮岛让位',
+      '潮玩社区 · 夜间模式',
+      '薄荷绿浮岛 · 深色年轻化内容社区',
+      '#5bcda7', '#0c2022', '#0d262b', true,
+      ['潮流精选', '同好圈', '私聊与群', '心愿单', '玩家主页'],
+      ['每日上新 12 款', '3 个圈子在聊', '2 条未读', '已收藏 18 件', '等级 Lv.8'],
+      [
+        R('潮', '新品发售', '今晚 8 点开抢'),
+        R('展', '周边展览', '城市巡展报名'),
+        R('晒', '玩家晒物', '386 件新作品'),
+        R('抽', '限定抽签', '剩余 2 小时'),
+        R('榜', '热度榜单', '本周 TOP50'),
+        R('团', '拼团进行中', '还差 1 人成团')
+      ]
+    ),
+    S(
+      'line', '03', '弹线落点',
+      '阅读 · 章节进度',
+      '红色进度线 · 阅读类 App 的章节切换',
+      '#e0574b', '#f3e4da', '#fff8f4', false,
+      ['我的书架', '书城精选', '书友来信', '划线笔记', '阅读报告'],
+      ['在读 5 本 · 已读 68%', '本周榜单更新', '1 封未读', '共 96 条划线', '本年已读 42 本'],
+      [
+        R('章', '第 12 章', '已读 68%'),
+        R('书', ' nightly 书单', '编辑精选'),
+        R('签', '书签', '共 14 处'),
+        R('注', '划线', '共 96 条'),
+        R('听', '有声书', '3 部在读'),
+        R('签', '签到', '连续 9 天')
+      ]
+    ),
+    S(
+      'lens', '04', '磨砂透镜',
+      '晴澈天气 · 效率面板',
+      '玻璃透镜 · 天气 / 效率的高级质感',
+      '#6f9bff', '#182a52', '#16294f', true,
+      ['今日天气', '生活指数', '预警提醒', '城市收藏', '设置'],
+      ['26° 晴 · 空气质量优', '8 项指数', '无生效预警', '已收藏 6 城', '单位 / 通知'],
+      [
+        R('温', '26° 晴', '空气质量优'),
+        R('雨', '降水概率', '未来 2 小时'),
+        R('程', '今日日程', '4 项待办'),
+        R('习', '习惯打卡', '早起第 3 天'),
+        R('行', '出行建议', '适宜骑行'),
+        R('星', '日落时间', '18:42')
+      ]
+    ),
+    S(
+      'flip', '05', '翻面选中',
+      '精品精选 · 会员频道',
+      '金棕翻牌 · 高端精选的仪式感',
+      '#c9a24b', '#dcd4c8', '#faf6ee', false,
+      ['今日精选', '品牌馆', '专属顾问', '心愿单', '会员中心'],
+      ['编辑严选 20 件', '12 个品牌', '在线 2 人', '已存 9 件', '黑金会员'],
+      [
+        R('甄', '甄选好物', '编辑严选'),
+        R('限', '限量首发', '会员优先购'),
+        R('会', '会员日', '每月 18 日'),
+        R('礼', '礼盒定制', '手写贺卡'),
+        R('鉴', '真伪查验', '全程可溯源'),
+        R('退', '无忧退换', '30 天免理由')
+      ]
+    ),
+    S(
+      'orbit', '06', '环轨居中',
+      '夜间创作社区 · 传送带',
+      '薰衣草紫传送带 · 潮玩 / 二次元社区',
+      '#b9a7ff', '#191522', '#1a1726', true,
+      ['推荐流', '话题广场', '站内信', '作品草稿', '创作者中心'],
+      ['关注的人更新了', '3 个话题在讨论', '5 条未读', '2 份草稿', '本周新星榜第 3'],
+      [
+        R('作', '最新作品', '关注的人更新了'),
+        R('题', '热门话题', '3 个话题在讨论'),
+        R('活', '限时活动', '投稿赢周边'),
+        R('约', '创作约定', '本周主题公开'),
+        R('榜', '作者榜', '本周新星'),
+        R('收', '收到点赞', '共 128 次')
+      ]
+    ),
+    S(
+      'drawer', '07', '抽屉书签',
+      '手账 · 笔记本分类',
+      '马卡龙书签 · 文艺手账与生活方式',
+      '#e58bb1', '#dbded7', '#f7f6f1', false,
+      ['今日手账', '素材库', '同好圈', '贴纸收藏', '我的作品集'],
+      ['10 月 29 日 · 星期三', '纸张 / 胶带 / 印章', '4 条新动态', '已收藏 36 枚', '公开 12 册'],
+      [
+        R('页', '今日页面', '10 月 29 日'),
+        R('纸', '纸张', '奶白方格'),
+        R('笔', '笔刷', '钢笔 / 马克笔'),
+        R('贴', '贴纸', '和纸胶带'),
+        R('模', '模板', '周计划模板'),
+        R('字', '字体', '手写体 3 款')
+      ]
+    ),
+    S(
+      'spot', '08', '聚光追踪',
+      '影音 · 放映厅频道',
+      '聚光灯锥 · 影音 / 直播的舞台感',
+      '#a78bfa', '#0c0b0e', '#16151b', true,
+      ['正在热映', '片库', '弹幕通知', '想看清单', '观影报告'],
+      ['8 部新片上映', '12,400 部片源', '3 条未读', '已列 21 部', '本月已看 9 部'],
+      [
+        R('映', '正在热映', '8 部新片'),
+        R('榜', '口碑榜', '评分 9.2 起'),
+        R('播', '直播中', '3 个直播间'),
+        R('剪', '剪辑片段', '高光时刻'),
+        R('订', '追剧日历', '今晚更新'),
+        R('票', '票务优惠', '立减 10 元')
+      ]
+    ),
+    S(
+      'split', '09', '双岛开合',
+      '效率工具 · 五大入口',
+      '商务蓝白岛 · 效率 / 金融工具入口',
+      '#2f6bff', '#d1dff5', '#f4f8ff', false,
+      ['工作台', '模板中心', '协作消息', '常用模板', '账户与安全'],
+      ['今日 5 项待办', '200+ 模板', '2 条未读', '已存 8 个', '双重验证已开启'],
+      [
+        R('表', '表格', '新建在线表格'),
+        R('文', '文档', '最近编辑 6 篇'),
+        R('会', '会议', '10:00 项目例会'),
+        R('待', '待办', '今日 5 项'),
+        R('云', '云盘', '已用 42%'),
+        R('审', '审批', '2 条待处理')
+      ]
+    ),
+    S(
+      'ink', '10', '墨滴相连',
+      '文创 · 墨色书架',
+      '东方墨滴 · 文创 / 出版书写美学',
+      '#2b2b2b', '#edeae7', '#f8f5f2', false,
+      ['墨色书架', '文房市集', '同好来信', '墨迹收藏', '我的书房'],
+      ['新书 6 册上架', '器物 / 纸张 / 墨', '2 封未读', '已藏 14 幅', '藏书 86 本'],
+      [
+        R('书', '新书上架', '独立出版物'),
+        R('展', '展览', '纸上行走展'),
+        R('课', '工作坊', '篆刻入门'),
+        R('物', '器物', '手工陶器'),
+        R('签', '书签', '木版水印'),
+        R('记', '读书笔记', '共 28 篇')
+      ]
+    )
+  ])
+
+  const KNOWN_VARIANTS: string[] = ['expand', 'island', 'line', 'lens', 'flip', 'orbit', 'drawer', 'spot', 'split', 'ink']
+
+  const winInfo = uni.getWindowInfo()
+  const statusBarH = ref(winInfo.statusBarHeight > 0 ? winInfo.statusBarHeight : 0)
+  const insetB = ref(0)
+
+  const variant = ref('expand')
+  const activeKey = ref('home')
+  const lastChange = ref('尚未切换')
+  // 每次切 tab 自增，驱动内容面板重挂载以重播过渡动画
+  const animKey = ref(0)
+
+  const navItems = ref<MXNavItem[]>(MX_NAV_DEFAULT_ITEMS)
+
+  const scene = computed((): VariantScene => {
+    const list = scenes.value
+    for (let i = 0; i < list.length; i++) {
+      if (list[i].id == variant.value) return list[i]
+    }
+    return list[0]
+  })
+
+  const activePanel = computed((): SceneTab => {
+    const tabs = scene.value.tabs
+    for (let i = 0; i < tabs.length; i++) {
+      if (tabs[i].key == activeKey.value) return tabs[i]
+    }
+    return tabs[0]
+  })
+
+  const heroStyle = computed((): string => {
+    return 'background-image: linear-gradient(to bottom right, ' + scene.value.accent + ', ' + scene.value.bgTo + ');'
+  })
+
+  const headerStyle = computed((): string => {
+    return 'padding-top: ' + (statusBarH.value + 16) + 'px; background-color: ' + scene.value.panelBg + ';'
+  })
+
+  const navHolderStyle = computed((): string => {
+    const pad = insetB.value > 0 ? ' padding-bottom: ' + insetB.value + 'px;' : ''
+    return 'width: 100%;' + pad
+  })
+
+  const labelOf = (key: string): string => {
+    const items = MX_NAV_DEFAULT_ITEMS
+    for (let i = 0; i < items.length; i++) {
+      if (items[i].key == key) return items[i].label
+    }
+    return key
+  }
+
+  const stateLine = computed((): string => {
+    return 'variant=' + variant.value + ' · 当前：' + labelOf(activeKey.value) + ' · ' + lastChange.value
+  })
+
+  const onNavChange = (key: string, index: number): void => {
+    lastChange.value = '上次切换：' + labelOf(key) + ' #' + (index + 1)
+    console.log('[showcase-scene] change key=' + key + ' index=' + index)
+  }
+
+  const goDetail = (): void => {
+    uni.navigateTo({
+      url: '/pages/showcase/detail?from=' + variant.value + '&tab=' + activeKey.value
+    })
+  }
+
+  watch(() => activeKey.value, () => {
+    animKey.value = animKey.value + 1
+  })
+
+  const initLayout = (): void => {
+    const wi = uni.getWindowInfo()
+    if (wi.statusBarHeight > 0) statusBarH.value = wi.statusBarHeight
+    if (wi.safeAreaInsets.bottom > 0) insetB.value = wi.safeAreaInsets.bottom
+  }
+
+  const onWinResize = (_opts: OnResizeOptions): void => {
+    initLayout()
+  }
+  onResize(onWinResize)
+
+  onReady(() => {
+    initLayout()
+  })
+
+  onLoad((options: OnLoadOptions) => {
+    const v = options.getString('variant', '')
+    if (v.length > 0 && KNOWN_VARIANTS.indexOf(v) >= 0) {
+      variant.value = v
+    }
+    console.log('[showcase-scene] onLoad variant=' + variant.value + ' scene=' + scene.value.sceneTitle)
+  })
+</script>
+
+<style>
+  .page {
+    flex: 1;
+    flex-direction: column;
+    background-color: #f4f5f7;
+  }
+
+  .header {
+    flex-direction: column;
+    padding-left: 20px;
+    padding-right: 20px;
+    padding-bottom: 14px;
+  }
+
+  .kicker {
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.5px;
+  }
+
+  .title {
+    font-size: 23px;
+    font-weight: 700;
+    margin-top: 6px;
+  }
+
+  .sub {
+    font-size: 12px;
+    line-height: 17px;
+    margin-top: 6px;
+  }
+
+  .state {
+    font-size: 11px;
+    color: #8a8f9c;
+    margin-top: 8px;
+  }
+
+  .content {
+    flex: 1;
+    overflow: hidden;
+  }
+
+  /* 切 tab 内容面板过渡：180ms 淡入 + 轻微上移 */
+  @keyframes panel-in {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0px);
+    }
+  }
+
+  .anim {
+    animation: panel-in 180ms ease-out;
+  }
+
+  .panel {
+    flex: 1;
+    flex-direction: column;
+  }
+
+  .panel-scroll {
+    flex: 1;
+  }
+
+  .hero {
+    margin: 6px 16px 0px 16px;
+    padding: 20px 16px;
+    border-radius: 18px;
+    flex-direction: column;
+  }
+
+  .hero-chip {
+    align-self: flex-start;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background-color: rgba(255, 255, 255, 0.24);
+  }
+
+  .hero-chip-text {
+    font-size: 11px;
+    font-weight: 700;
+    color: #ffffff;
+  }
+
+  .hero-title {
+    font-size: 21px;
+    font-weight: 700;
+    color: #ffffff;
+    margin-top: 12px;
+  }
+
+  .hero-sub {
+    font-size: 12px;
+    color: rgba(255, 255, 255, 0.82);
+    margin-top: 4px;
+  }
+
+  .cta {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    margin: 14px 16px 0px 16px;
+    padding: 13px 0px;
+    border-radius: 14px;
+    background-color: #2f6bff;
+  }
+
+  .cta-text {
+    font-size: 14px;
+    font-weight: 700;
+    color: #ffffff;
+  }
+
+  .cta-arrow {
+    font-size: 15px;
+    color: #ffffff;
+    margin-left: 6px;
+  }
+
+  .row {
+    flex-direction: row;
+    align-items: center;
+    margin-left: 16px;
+    margin-right: 16px;
+    margin-bottom: 10px;
+    padding: 12px 14px;
+    border-radius: 14px;
+    background-color: rgba(255, 255, 255, 0.88);
+  }
+
+  .row-first {
+    margin-top: 14px;
+  }
+
+  .row-tag {
+    width: 38px;
+    height: 38px;
+    border-radius: 12px;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .row-tag-text {
+    font-size: 14px;
+    font-weight: 800;
+    color: #ffffff;
+  }
+
+  .row-main {
+    flex: 1;
+    flex-direction: column;
+    margin-left: 12px;
+  }
+
+  .row-title {
+    font-size: 15px;
+    font-weight: 600;
+    color: #1d2029;
+  }
+
+  .row-sub {
+    font-size: 12px;
+    color: #8a8f9c;
+    margin-top: 2px;
+  }
+
+  .row-arrow {
+    font-size: 18px;
+    color: #b6bac6;
+  }
+
+  .tail {
+    height: 16px;
+  }
+
+  .nav-holder {
+    flex-direction: column;
+  }
+</style>

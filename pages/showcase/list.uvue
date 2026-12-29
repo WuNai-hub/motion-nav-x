@@ -1,0 +1,235 @@
+<template>
+  <view class="page">
+    <!-- 头部：标题 + 说明 -->
+    <view class="hero" :style="heroStyle">
+      <text class="hero-kicker">插件市场发布视频 · Showcase</text>
+      <text class="hero-title">10 款底部导航 · 使用场景</text>
+      <text class="hero-sub">点击任意一款，进入它的真实使用场景；点底栏切换内容，再进二级页看底栏隐藏 / 返回恢复。</text>
+      <view class="hero-meta">
+        <text class="hero-meta-text">10 variants · 5 tabs · 1 个二级页</text>
+      </view>
+    </view>
+
+    <!-- 竖向滚动列表 -->
+    <scroll-view class="scroll">
+      <view class="list">
+        <view
+          v-for="(item, idx) in items"
+          :key="item.id"
+          class="card"
+          :class="idx == 0 ? 'card-first' : ''"
+          :style="cardStyle(item)"
+          @click="goScene(item.id)"
+        >
+          <view class="no" :style="{ backgroundColor: item.accent }">
+            <text class="no-text">{{ item.no }}</text>
+          </view>
+          <view class="meta">
+            <view class="name-row">
+              <text class="name" :style="{ color: item.dark ? '#f4f7fb' : '#1d2029' }">{{ item.name }}</text>
+              <text class="variant-id">{{ item.id }}</text>
+            </view>
+            <text class="tagline" :style="{ color: item.dark ? 'rgba(226,230,244,0.72)' : 'rgba(80,84,100,0.72)' }">{{ item.tagline }}</text>
+          </view>
+          <text class="arrow" :style="{ color: item.dark ? 'rgba(226,230,244,0.6)' : '#b6bac6' }">›</text>
+        </view>
+        <view class="tail"></view>
+      </view>
+    </scroll-view>
+  </view>
+</template>
+
+<script setup lang="uts">
+  /**
+   * Showcase 列表页：竖向滚动列出 10 款 variant（编号 + 名称 + 一句调性/适用场景文案）。
+   * 点击卡片 uni.navigateTo 到 /pages/showcase/scene?variant=<id>。
+   */
+  type ShowcaseItem = {
+    id: string
+    no: string
+    name: string
+    tagline: string
+    accent: string
+    bg: string
+    dark: boolean
+  }
+
+  function makeItem(id: string, no: string, name: string, tagline: string, accent: string, gradient: string, dark: boolean): ShowcaseItem {
+    const item: ShowcaseItem = {
+      id: id,
+      no: no,
+      name: name,
+      tagline: tagline,
+      accent: accent,
+      bg: 'background-image: ' + gradient + ';',
+      dark: dark
+    }
+    return item
+  }
+
+  // 背景渐变与调性文案取自各款设计定位（与总览页卡片同一套色板）
+  const items = ref<ShowcaseItem[]>([
+    makeItem('expand', '01', '伸缩标签', '浅色克制 · 资讯 / 阅读 / 效率工具的主频道切换', '#2f3542', 'linear-gradient(to bottom right, #fafafa, #ececec, #e7e7e7)', false),
+    makeItem('island', '02', '浮岛让位', '薄荷绿浮岛 · 深色年轻化内容社区', '#5bcda7', 'linear-gradient(to bottom right, #1e3b3e, #153335, #0c2022, #061617)', true),
+    makeItem('line', '03', '弹线落点', '红色进度线 · 阅读类 App 的章节切换', '#e0574b', 'linear-gradient(to bottom right, #fdf7f2, #f9efe9, #f3e4da)', false),
+    makeItem('lens', '04', '磨砂透镜', '玻璃透镜 · 天气 / 效率的高级质感', '#6f9bff', 'linear-gradient(to bottom right, #39558a, #27406c, #182a52, #0b1331)', true),
+    makeItem('flip', '05', '翻面选中', '金棕翻牌 · 高端精选的仪式感', '#c9a24b', 'linear-gradient(to bottom right, #f6f1ea, #ebe5db, #dcd4c8)', false),
+    makeItem('orbit', '06', '环轨居中', '薰衣草传送带 · 潮玩 / 夜间创作社区', '#b9a7ff', 'linear-gradient(to bottom right, #302938, #242030, #191522, #10101c)', true),
+    makeItem('drawer', '07', '抽屉书签', '马卡龙书签 · 文艺手账与生活方式', '#e58bb1', 'linear-gradient(to bottom right, #f2f3ed, #e8eae4, #dbded7)', false),
+    makeItem('spot', '08', '聚光追踪', '聚光灯锥 · 影音 / 直播的舞台感', '#a78bfa', 'linear-gradient(to bottom right, #2b2a31, #1c1c23, #0c0b0e)', true),
+    makeItem('split', '09', '双岛开合', '商务蓝白岛 · 效率 / 金融工具入口', '#2f6bff', 'linear-gradient(to bottom right, #f0f6ff, #e6eefc, #d1dff5)', false),
+    makeItem('ink', '10', '墨滴相连', '东方墨滴 · 文创 / 出版书写美学', '#2b2b2b', 'linear-gradient(to bottom right, #fbf8f7, #f4f2ee, #edeae7)', false)
+  ])
+
+  const winInfo = uni.getWindowInfo()
+  const statusBarH = ref(winInfo.statusBarHeight > 0 ? winInfo.statusBarHeight : 0)
+
+  const heroStyle = computed((): string => {
+    return 'padding-top: ' + (statusBarH.value + 18) + 'px;'
+  })
+
+  const cardStyle = (item: ShowcaseItem): string => {
+    return item.bg
+  }
+
+  const goScene = (id: string): void => {
+    uni.navigateTo({ url: '/pages/showcase/scene?variant=' + id })
+  }
+
+  const initLayout = (): void => {
+    const wi = uni.getWindowInfo()
+    if (wi.statusBarHeight > 0) statusBarH.value = wi.statusBarHeight
+  }
+
+  const onWinResize = (_opts: OnResizeOptions): void => {
+    initLayout()
+  }
+  onResize(onWinResize)
+
+  onReady(() => {
+    initLayout()
+  })
+</script>
+
+<style>
+  .page {
+    flex: 1;
+    flex-direction: column;
+    background-color: #f4f5f7;
+  }
+
+  .hero {
+    flex-direction: column;
+    padding-left: 20px;
+    padding-right: 20px;
+    padding-bottom: 16px;
+    background-color: #f4f5f7;
+  }
+
+  .hero-kicker {
+    font-size: 11px;
+    font-weight: 700;
+    color: #2f6bff;
+    letter-spacing: 1px;
+  }
+
+  .hero-title {
+    font-size: 24px;
+    font-weight: 700;
+    color: #17181d;
+    margin-top: 6px;
+  }
+
+  .hero-sub {
+    font-size: 12px;
+    line-height: 18px;
+    color: #7a7e8c;
+    margin-top: 8px;
+  }
+
+  .hero-meta {
+    align-self: flex-start;
+    margin-top: 12px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background-color: #e8edf7;
+  }
+
+  .hero-meta-text {
+    font-size: 11px;
+    color: #4a5670;
+  }
+
+  .scroll {
+    flex: 1;
+  }
+
+  .list {
+    flex-direction: column;
+    padding: 4px 16px 24px 16px;
+  }
+
+  .card {
+    flex-direction: row;
+    align-items: center;
+    padding: 16px;
+    border-radius: 18px;
+    margin-bottom: 12px;
+  }
+
+  .card-first {
+    margin-top: 8px;
+  }
+
+  .no {
+    width: 46px;
+    height: 46px;
+    border-radius: 14px;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .no-text {
+    font-size: 15px;
+    font-weight: 800;
+    color: #ffffff;
+  }
+
+  .meta {
+    flex: 1;
+    flex-direction: column;
+    margin-left: 14px;
+  }
+
+  .name-row {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .name {
+    font-size: 17px;
+    font-weight: 700;
+  }
+
+  .variant-id {
+    font-size: 11px;
+    font-weight: 600;
+    color: rgba(120, 124, 140, 0.9);
+    margin-left: 8px;
+  }
+
+  .tagline {
+    font-size: 12px;
+    line-height: 17px;
+    margin-top: 4px;
+  }
+
+  .arrow {
+    font-size: 22px;
+    margin-left: 8px;
+  }
+
+  .tail {
+    height: 12px;
+  }
+</style>

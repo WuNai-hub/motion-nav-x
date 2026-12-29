@@ -1,0 +1,349 @@
+/**
+ * 款 01 · 伸缩标签（expand）
+ *
+ *
+ * 逻辑画布 960×236：
+ * - 原始坐标 x 保持不变（条 x 97..863，水平居中于 480）；
+ * - y 整体上移 Y_OFF = 230：条 y 262..412 → 逻辑 32..182（高 150，r=75）；胶囊 y 283..392 → 逻辑 53..162。
+ *
+ * 交互模型（只依赖 MXNavFrame）：
+ * - 选中 s 时：槽位 i>s 整体右移 SHIFT=124；胶囊 x0 = slotX(s) - 54，宽 226（静止），
+ *   胶囊内图标中心 = x0 + 62，标签起点 = 图标中心 + 46.5；被选中的图标本身在 slotX(s) + 8。
+ * - 切换：prev → active，时间 t = progress * duration(440ms)
+ *     · 0–235ms  胶囊 easeInOutSine 滑到位（首尾归一化，t=0 时精确等于起点，无跳变）
+ *     · 图标滞后 ~12ms 跟到新槽位
+ *     · 宽度 226 → 峰值 254（t≈95ms）→ 回落，t≈300ms 再小回弹 +9 → 静止 226
+ *     · 到点后沿运动方向再冲 ≈3.2% 行程（≈8px，t≈295ms 峰值，约 385ms 回稳）
+ *     · 旧标签 0–60ms 淡出并变灰(#9a9a9f)，新标签 180–260ms 淡入
+ *     · 图标颜色：中心进入胶囊内 24px 即变白（胶囊边缘扫过即变色），离开恢复深色
+ */
+
+import { MXNavFrame, MXNavItem, MXNavVariantSpec, ResolvedTheme } from '../nav-types.uts'
+import { clamp01, clamp, lerp, easeInOutSine, lerpColor, resolveSlots, roundRectPath } from '../nav-math.uts'
+import { drawNavIcon, navIconNaturalSize } from '../nav-icons.uts'
+
+// ---- 画布 / 条 / 胶囊几何（逻辑 px = 原始 px，y 上移 Y_OFF）
+const Y_OFF = 230.0
+const ICON_CY = 337.0 - Y_OFF
+
+const BAR_X = 97.0
+const BAR_Y = 262.0 - Y_OFF
+const BAR_W = 766.0
+const BAR_H = 150.0
+const BAR_R = 75.0
+
+const CAP_Y = 283.0 - Y_OFF
+const CAP_H = 109.0
+const CAP_R = 54.5
+const CAP_W0 = 226.0
+const CAP_PAD_L = 54.0
+const CAP_ICON_DX = 62.0
+const LABEL_DX = 46.5
+const LABEL_Y = 339.4 - Y_OFF
+
+const ICON_BASE = 52.0
+const STROKE_DARK = 4.6
+const STROKE_WHITE = 5.6
+
+/** 选中后其右侧槽位整体右移量（= 胶囊宽 − 单图标槽宽） */
+export const EXPAND_SHIFT = 124.0
+
+// ---- 动效常量
+const T_TRAVEL_CAP = 255.0
+const T_TRAVEL_ICON = 262.0
+const Q0_CAP = 0.5 - 0.5 * Math.cos(Math.PI * (20.0 / T_TRAVEL_CAP))
+const Q0_ICON = 0.5 - 0.5 * Math.cos(Math.PI * (15.0 / T_TRAVEL_ICON))
+const W0_BELL = Math.pow(Math.sin(Math.PI * (4.0 / 232.0)), 0.75)
+
+const COLOR_BAR_TOP = '#ffffff'
+const COLOR_BAR_MID = '#fafafc'
+const COLOR_BAR_BOT = '#f8f8f9'
+const COLOR_ICON_DARK = '#24232a'
+const COLOR_ICON_WHITE = '#fbfcfd'
+const COLOR_LABEL_FADE = '#9a9a9f'
+
+// ---- 逐帧字符串/颜色拼接消除（模块级预计算，均为纯函数）----
+// 旧标签颜色 LUT：白 → 灰 64 档，按 (1-oldAlpha) 查表，替代每帧 lerpColor 的 hex 解析 + 字符串拼接
+const OLD_LABEL_LUT_SIZE = 64
+const OLD_LABEL_LUT: string[] = []
+for (let i = 0; i < OLD_LABEL_LUT_SIZE; i++) {
+  OLD_LABEL_LUT.push(lerpColor(COLOR_ICON_WHITE, COLOR_LABEL_FADE, i / (OLD_LABEL_LUT_SIZE - 1)))
+}
+const oldLabelLutIndex = (t: number): number => {
+  return clamp(Math.round(clamp01(t) * (OLD_LABEL_LUT_SIZE - 1)), 0, OLD_LABEL_LUT_SIZE - 1)
+}
+
+/** 条竖渐变：坐标为常量，惰性创建一次后跨帧复用（宿主每帧 CTM 固定，实测无偏移） */
+let gBarCache: CanvasGradient | null = null
+function barGradient(ctx: CanvasRenderingContext2D, theme: ResolvedTheme): CanvasGradient {
+  if (theme.isDefault) {
+    if (gBarCache == null) {
+      const g = ctx.createLinearGradient(0.0, BAR_Y, 0.0, BAR_Y + BAR_H)
+      g.addColorStop(0.0, COLOR_BAR_TOP)
+      g.addColorStop(0.5, COLOR_BAR_MID)
+      g.addColorStop(1.0, COLOR_BAR_BOT)
+      gBarCache = g
+    }
+    return gBarCache
+  }
+  // 自定义主题：from/to 成对提供用渐变；只给单色时 resolveTheme 已把 from/to 置为同色
+  const g = ctx.createLinearGradient(0.0, BAR_Y, 0.0, BAR_Y + BAR_H)
+  g.addColorStop(0.0, theme.barColorFrom)
+  g.addColorStop(1.0, theme.barColorTo)
+  return g
+}
+
+/**
+ * 选中胶囊渐变：默认走原 5 停靠点精确路径；
+ * 单项 item.activeColor 或主题 activeColor 由该色向黑派生（优先级：单项 > 主题）。
+ */
+function capsuleGradient(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, theme: ResolvedTheme, overrideColor: string | null): CanvasGradient {
+  const g = ctx.createLinearGradient(x, y, x + w, y + h)
+  if (overrideColor == null && theme.isDefault) {
+    // 注意：iOS 蒸汽模式 canvas 线性渐变实测超过 5 个停靠点时后面的会被忽略，这里用 5 个停靠点
+    g.addColorStop(0.0, '#3f3f42')
+    g.addColorStop(0.12, '#38383b')
+    g.addColorStop(0.25, '#282a2f')
+    g.addColorStop(0.45, '#222428')
+    g.addColorStop(1.0, '#0a0c10')
+    return g
+  }
+  const c = overrideColor != null ? overrideColor : theme.activeColor
+  g.addColorStop(0.0, c)
+  g.addColorStop(0.12, lerpColor(c, '#000000', 0.12))
+  g.addColorStop(0.30, lerpColor(c, '#000000', 0.32))
+  g.addColorStop(0.55, lerpColor(c, '#000000', 0.55))
+  g.addColorStop(1.0, lerpColor(c, '#000000', 0.82))
+  return g
+}
+
+/** 投影强度：默认原样返回；自定义主题把 rgba 字符串的 alpha 乘以系数 */
+function scaleRgbaAlpha(s: string, k: number): string {
+  if (k == 1.0) return s
+  const i = s.lastIndexOf(',')
+  const j = s.lastIndexOf(')')
+  if (i < 0 || j < 0 || j <= i) return s
+  const a = parseFloat(s.substring(i + 1, j)) * k
+  return s.substring(0, i + 1) + ('' + a) + ')'
+}
+
+/** 标签字体串（按主题签名缓存，避免每帧字符串拼接） */
+let gFontCache: string = ''
+let gFontCacheKey: string = ''
+function labelFont(theme: ResolvedTheme): string {
+  if (gFontCacheKey != theme.key || gFontCache.length == 0) {
+    gFontCache = theme.fontWeight + ' ' + ('' + theme.fontSize) + 'px ' + theme.fontFamily
+    gFontCacheKey = theme.key
+  }
+  return gFontCache
+}
+
+/** 旧标签淡出色：默认查原 64 档 LUT；自定义按 labelActiveColor → 该项标签色连续插值 */
+function oldLabelFill(theme: ResolvedTheme, fromColor: string, t: number): string {
+  if (theme.isDefault) return OLD_LABEL_LUT[oldLabelLutIndex(t)]
+  return lerpColor(theme.labelActiveColor, fromColor, clamp01(t))
+}
+
+/** 单项未选中色覆盖 */
+function itemInactiveColor(item: MXNavItem, theme: ResolvedTheme): string {
+  return item.color != null ? item.color : theme.inactiveColor
+}
+
+// ---- 条投影：26 层 → 13 层 ----
+// 两组阴影的半径/覆盖范围保持原样，仅把层数减半、单层 alpha ×2 补偿叠级黑度（截图像素比对验证）。
+// 每层的几何量与填充样式在模块加载期预计算，循环内不再做乘除/pow 与字符串拼接。
+const BAR_SHADOW_GEO: number[][] = []
+const BAR_SHADOW_STYLE: string[] = []
+for (let i = 0; i < 4; i++) {
+  const r = 1.5 + 9.0 * i / 3.0
+  const xs = r * 2.0
+  const h = 12.0 + r * 1.2
+  const bottom = BAR_Y + BAR_H + 2.0 + r
+  BAR_SHADOW_GEO.push([BAR_X + 30.0 - xs, bottom - h, BAR_W - 60.0 + 2.0 * xs, h, 8.0 + r * 0.4])
+  BAR_SHADOW_STYLE.push('rgba(38,38,52,0.021)')
+}
+for (let i = 0; i < 9; i++) {
+  const r = 4.0 + 46.0 * Math.pow(i / 8.0, 1.5)
+  const xs = r * 4.6
+  const h = 30.0 + r * 1.45
+  const bottom = BAR_Y + BAR_H + 8.0 + r
+  BAR_SHADOW_GEO.push([480.0 - 100.0 - xs, bottom - h, 200.0 + 2.0 * xs, h, 18.0 + r * 0.5])
+  BAR_SHADOW_STYLE.push('rgba(38,38,52,0.025)')
+}
+
+export const SPEC_EXPAND: MXNavVariantSpec = {
+  width: 960.0,
+  height: 236.0,
+  // 槽位中心（实测；选中项右侧槽位在 draw 内再 +EXPAND_SHIFT）
+  slots: [171.5, 294.5, 417.5, 540.5, 663.5],
+  duration: 440.0,
+  hitTop: 20.0,
+  hitBottom: 196.0,
+  glass: false,
+  glassLeft: 0.0,
+  glassTop: 0.0,
+  glassWidth: 0.0,
+  glassHeight: 0.0,
+  glassRadius: 0.0,
+  glassBlur: 0.0,
+  glassColor: '',
+  glassBorder: ''
+}
+
+/** 某选中态下，槽位 index 的图标中心 x（逻辑 px） */
+function slotIconX(slots: number[], index: number, selected: number): number {
+  if (index == selected) {
+    return slots[index] + (CAP_ICON_DX - CAP_PAD_L)
+  }
+  return slots[index] + (index > selected ? EXPAND_SHIFT : 0.0)
+}
+
+/**
+ * 条的柔和投影（实测：条底正下方最深 ≈30%，向下拖出约 55px 长尾，两端渐弱、条上方/左右侧几乎无影）。
+ * 不用 shadowBlur（iOS 蒸汽模式未验证），用两组多层圆角矩形叠出、单层 alpha 很小以避免出现层纹：
+ * 1) 全宽接触阴影：很浅、很窄（贴条底 0–10px，两端到条端内侧）；
+ * 2) 中部长尾软阴影：横向按「层扩散量 ∝ 距中心距离」衰减，形成中间深、两端淡的轮廓。
+ */
+function drawBarShadow(ctx: CanvasRenderingContext2D, theme: ResolvedTheme): void {
+  // 层数/面积刻意压到「单层 alpha 无层纹 + 总填充像素尽量少」，模拟器每帧光栅化更快
+  const k = theme.shadowIntensity
+  if (k <= 0.0) return
+  for (let i = 0; i < BAR_SHADOW_GEO.length; i++) {
+    const row = BAR_SHADOW_GEO[i]
+    roundRectPath(ctx, row[0], row[1], row[2], row[3], row[4])
+    ctx.fillStyle = k == 1.0 ? BAR_SHADOW_STYLE[i] : scaleRgbaAlpha(BAR_SHADOW_STYLE[i], k)
+    ctx.fill()
+  }
+}
+
+export function drawExpand(ctx: CanvasRenderingContext2D, frame: MXNavFrame): void {
+  const items = frame.items
+  const count = items.length
+  if (count <= 0) return
+
+  const active = clamp(frame.activeIndex, 0, count - 1)
+  const prevRaw = clamp(frame.prevIndex, 0, count - 1)
+  const p = clamp01(frame.progress)
+  const rest = p >= 1.0 || prevRaw == active
+  const from = rest ? active : prevRaw
+  const to = active
+
+  const D = SPEC_EXPAND.duration
+  const t = p * D
+  const slots = resolveSlots(SPEC_EXPAND.slots, count)
+  const theme = frame.theme
+  const barR = theme.isDefault ? BAR_R : theme.radius
+  const capR = theme.isDefault ? CAP_R : theme.radius * (CAP_R / BAR_R)
+  const swDark = theme.iconStrokeWidth
+  const swWhite = theme.isDefault ? STROKE_WHITE : theme.iconStrokeWidth * (STROKE_WHITE / STROKE_DARK)
+
+  // ---- 时间轴 → 胶囊位置 / 宽度 / 标签透明度
+  let qCap = 1.0
+  let qIcon = 1.0
+  let ov = 0.0
+  let capW = CAP_W0
+  let oldAlpha = 0.0
+  let newAlpha = 1.0
+  if (!rest) {
+    const capRaw = easeInOutSine(clamp01((t + 20.0) / T_TRAVEL_CAP))
+    qCap = clamp01((capRaw - Q0_CAP) / (1.0 - Q0_CAP))
+    const iconRaw = easeInOutSine(clamp01((t + 15.0) / T_TRAVEL_ICON))
+    qIcon = clamp01((iconRaw - Q0_ICON) / (1.0 - Q0_ICON))
+
+    // 宽度：主行程先胖到 254（t≈95ms）再回落；t≈300ms 有一次 +9 的小回弹
+    const wRaw = Math.pow(Math.sin(Math.PI * clamp01((t + 4.0) / 232.0)), 0.75)
+    const wMain = clamp01((wRaw - W0_BELL) / (1.0 - W0_BELL))
+    const wRebound = Math.pow(Math.sin(Math.PI * clamp01((t - 235.0) / 165.0)), 1.5)
+    capW = CAP_W0 + 28.0 * wMain + 9.0 * wRebound
+
+    oldAlpha = clamp01(1.0 - t / 60.0)
+    newAlpha = clamp01((t - 180.0) / 80.0)
+  }
+
+  const capFrom = slots[from] - CAP_PAD_L
+  const capTo = slots[to] - CAP_PAD_L
+  const travel = capTo - capFrom
+  let capX = lerp(capFrom, capTo, qCap)
+  if (!rest && travel != 0.0) {
+    // 到点后再沿运动方向冲 ≈3.2% 行程（t≈295ms 峰值）
+    const ovBell = Math.pow(Math.sin(Math.PI * clamp01((t - 205.0) / 180.0)), 1.2)
+    ov = 0.032 * travel * ovBell
+    capX += ov
+  }
+
+  // ---- 图标位置 & 是否位于胶囊内
+  const iconX: number[] = []
+  const iconWhite: boolean[] = []
+  for (let i = 0; i < count; i++) {
+    const xa = slotIconX(slots, i, from)
+    const xb = slotIconX(slots, i, to)
+    let x = lerp(xa, xb, qIcon)
+    if (!rest && xb != xa) x += ov
+    iconX.push(x)
+    iconWhite.push(x >= capX + 24.0 && x <= capX + capW - 24.0)
+  }
+
+  // ---- 1. 条投影
+  drawBarShadow(ctx, theme)
+
+  // ---- 2. 条本体（白 → 浅灰竖渐变 + 极淡描边）
+  roundRectPath(ctx, BAR_X, BAR_Y, BAR_W, BAR_H, barR)
+  ctx.fillStyle = barGradient(ctx, theme)
+  ctx.fill()
+  roundRectPath(ctx, BAR_X + 0.5, BAR_Y + 0.5, BAR_W - 1.0, BAR_H - 1.0, Math.max(0.0, barR - 0.5))
+  ctx.lineWidth = 1.0
+  ctx.strokeStyle = 'rgba(70,70,90,0.13)'
+  ctx.stroke()
+
+  // ---- 3. 胶囊外的图标（深色）
+  for (let i = 0; i < count; i++) {
+    if (!iconWhite[i]) {
+      const base = items[i].iconSize != null ? items[i].iconSize : theme.iconSize
+      const sz = navIconNaturalSize(items[i].icon, base)
+      drawNavIcon(ctx, items[i].icon, iconX[i], ICON_CY, sz, itemInactiveColor(items[i], theme), swDark)
+    }
+  }
+
+  // ---- 4. 选中胶囊（左上→右下深灰渐变）
+  roundRectPath(ctx, capX, CAP_Y, capW, CAP_H, capR)
+  // 选中胶囊主色：该项 activeColor 覆盖优先，其次主题 activeColor（默认路径不变）
+  const gCap = capsuleGradient(ctx, capX, CAP_Y, capW, CAP_H, theme, items[to].activeColor)
+  ctx.fillStyle = gCap
+  ctx.fill()
+
+  // ---- 5. 胶囊内：白色图标 + 标签（clip 到胶囊内）
+  ctx.save()
+  roundRectPath(ctx, capX, CAP_Y, capW, CAP_H, capR)
+  ctx.clip()
+
+  for (let i = 0; i < count; i++) {
+    if (iconWhite[i]) {
+      const base = items[i].iconSize != null ? items[i].iconSize : theme.iconSize
+      const sz = navIconNaturalSize(items[i].icon, base)
+      drawNavIcon(ctx, items[i].icon, iconX[i], ICON_CY, sz, theme.labelActiveColor, swWhite)
+    }
+  }
+
+  ctx.font = labelFont(theme)
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'middle'
+  if (rest) {
+    ctx.globalAlpha = 1.0
+    ctx.fillStyle = theme.labelActiveColor
+    ctx.fillText(items[to].label, iconX[to] + LABEL_DX, LABEL_Y)
+  } else {
+    const fromLabelColor = items[from].labelColor != null ? items[from].labelColor : theme.labelColor
+    if (oldAlpha > 0.001 && from != to) {
+      ctx.globalAlpha = oldAlpha
+      ctx.fillStyle = oldLabelFill(theme, fromLabelColor, 1.0 - oldAlpha)
+      ctx.fillText(items[from].label, iconX[from] + LABEL_DX, LABEL_Y)
+    }
+    if (newAlpha > 0.001) {
+      ctx.globalAlpha = newAlpha
+      ctx.fillStyle = theme.labelActiveColor
+      ctx.fillText(items[to].label, iconX[to] + LABEL_DX, LABEL_Y)
+    }
+  }
+
+  ctx.restore()
+}

@@ -1,0 +1,561 @@
+/**
+ * 款 07 · 抽屉书签（drawer）
+ *
+ *
+ * 逻辑画布 960×380：
+ * - x 向按原像素宽度等比（抽屉面 x 86..872.5，786.5×105.5，r=22）；
+ * - y 向上偏移 Y_OFF = 150：内衬顶 y 306 → 156；卡片未选中顶 y 265 → 115、选中顶 y 171 → 21；
+ *   抽屉面 y 384..489.5 → 234..339.5；把手 y 432..439 → 282..289。
+ *
+ * 动效（duration 300ms）：
+ * - 点击后约 30ms 起步，0–210ms 内旧选中卡从 21→115 下落、新选中卡从 115→21 上冲（对称等速、交错而过）；
+ * - 新卡标签在卡片升到高位（top<50）时淡入；未选中卡完全不动。
+ */
+
+import { MXNavFrame, MXNavItem, MXNavVariantSpec, ResolvedTheme } from '../nav-types.uts'
+import { clamp01, clamp, lerp, easeInOutSine, resolveSlots, paddedSlots, lerpColor, parseHexColor, roundRectPath } from '../nav-math.uts'
+import { drawNavIcon, drawNavBookmarkTopLine, navIconNaturalSize } from '../nav-icons.uts'
+
+const Y_OFF = 150.0
+
+const DRAWER_X = 86.0
+const DRAWER_Y = 384.0 - Y_OFF
+const DRAWER_W = 786.5
+const DRAWER_H = 105.5
+const DRAWER_R = 22.0
+const MID_X = 479.5
+
+const LINER_X = 98.0
+const LINER_Y = 306.0 - Y_OFF
+const LINER_W = 763.0
+const LINER_BOTTOM = 244.0
+const LINER_R = 22.0
+
+const CARD_W = 140.0
+const CARD_W_ACTIVE = 142.5
+const CARD_TOP_DOWN = 265.0 - Y_OFF
+const CARD_TOP_UP = 171.0 - Y_OFF
+const CARD_BOTTOM = 276.0
+const CARD_R = 22.0
+
+const LINE_Y_OFF = 13.5
+const LINE_W = 58.0
+const LINE_H = 5.0
+const ICON_DY = 68.0
+const LABEL_DY = 307.5 - 171.0
+
+const HANDLE_X = 432.0
+const HANDLE_Y = 432.0 - Y_OFF
+const HANDLE_W = 96.0
+const HANDLE_H = 7.0
+
+// ---------------------------------------------------------------- padding 生效的绘制几何
+// 默认 paddingX=paddingY=0 时下列变量恒等于上面的常量，绘制逐像素不变。
+let gDrawerX = DRAWER_X
+let gDrawerY = DRAWER_Y
+let gDrawerW = DRAWER_W
+let gDrawerH = DRAWER_H
+let gLinerX = LINER_X
+let gLinerY = LINER_Y
+let gLinerW = LINER_W
+let gLinerBottom = LINER_BOTTOM
+let gCardTopDown = CARD_TOP_DOWN
+let gCardTopUp = CARD_TOP_UP
+let gCardBottom = CARD_BOTTOM
+let gHandleY = HANDLE_Y
+
+function beginDrawerFrame(theme: ResolvedTheme): void {
+  const px = theme.paddingX > 0 ? theme.paddingX : 0.0
+  const py = theme.paddingY > 0 ? theme.paddingY : 0.0
+  gDrawerX = DRAWER_X + px
+  gDrawerY = DRAWER_Y + py
+  gDrawerW = DRAWER_W - 2.0 * px
+  gDrawerH = DRAWER_H - 2.0 * py
+  gLinerX = LINER_X + px
+  gLinerY = LINER_Y + py
+  gLinerW = LINER_W - 2.0 * px
+  gLinerBottom = LINER_BOTTOM + py
+  gCardTopDown = CARD_TOP_DOWN + py
+  gCardTopUp = CARD_TOP_UP + py
+  gCardBottom = CARD_BOTTOM + py
+  gHandleY = HANDLE_Y + py
+}
+
+const COLOR_ICON = '#16211d'
+const COLOR_LABEL = '#1b1410'
+
+const CARD_TOP_COLORS: string[] = ['#b2d3c7', '#efd0a8', '#aac6f0', '#f1afa1', '#cdb9e8']
+const CARD_BOT_COLORS: string[] = ['#9cc6b6', '#e3b98b', '#93b3e8', '#e8927f', '#bba2e0']
+const CARD_DARK_BOT_COLORS: string[] = ['#86ad9f', '#cf9f73', '#7d9bd1', '#ad7268', '#a58fcb']
+
+const T_DELAY = 28.0
+const T_MOVE = 212.0
+
+// ---- 静态渐变缓存（默认路径 = 原常量精确值；自定义按 theme.key 重建）----
+let gLinerCache: CanvasGradient | null = null
+let gLinerTopCache: CanvasGradient | null = null
+let gFaceCache: CanvasGradient | null = null
+let gFaceTopCache: CanvasGradient | null = null
+
+/** 自定义内衬/抽屉面渐变缓存（按 key） */
+let gCustomKey: string = ''
+let gLinerC: CanvasGradient | null = null
+let gFaceC: CanvasGradient | null = null
+let gLinerTopC: CanvasGradient | null = null
+let gFaceTopC: CanvasGradient | null = null
+
+function ensureDrawerCustom(ctx: CanvasRenderingContext2D, theme: ResolvedTheme): void {
+  if (gCustomKey == theme.key && gLinerC != null && gFaceC != null && gLinerTopC != null && gFaceTopC != null) return
+  // 内衬：由条体色加深派生灰调
+  const lb = theme.barColor
+  const liner = ctx.createLinearGradient(gLinerX, 0.0, gLinerX + gLinerW, 0.0)
+  liner.addColorStop(0.0, lerpColor(lb, '#000000', 0.50))
+  liner.addColorStop(0.35, lerpColor(lb, '#000000', 0.44))
+  liner.addColorStop(1.0, lerpColor(lb, '#000000', 0.36))
+  const linerTop = ctx.createLinearGradient(0.0, gLinerY, 0.0, gLinerY + 26.0)
+  linerTop.addColorStop(0.0, 'rgba(255,255,255,0.16)')
+  linerTop.addColorStop(1.0, 'rgba(255,255,255,0.0)')
+  // 抽屉面：barColorFrom → barColorTo 四停靠点
+  const from = theme.barColorFrom
+  const to = theme.barColorTo
+  const face = ctx.createLinearGradient(0.0, gDrawerY, 0.0, gDrawerY + gDrawerH)
+  face.addColorStop(0.0, from)
+  face.addColorStop(0.3, lerpColor(from, to, 0.3 / 0.68))
+  face.addColorStop(0.68, lerpColor(from, to, 1.0))
+  face.addColorStop(1.0, to)
+  const faceTop = ctx.createLinearGradient(0.0, gDrawerY, 0.0, gDrawerY + 10.0)
+  faceTop.addColorStop(0.0, 'rgba(120,110,95,0.10)')
+  faceTop.addColorStop(1.0, 'rgba(120,110,95,0.0)')
+  gLinerC = liner
+  gFaceC = face
+  gLinerTopC = linerTop
+  gFaceTopC = faceTop
+  gCustomKey = theme.key
+}
+
+function linerGradient(ctx: CanvasRenderingContext2D, theme: ResolvedTheme): CanvasGradient {
+  if (theme.isDefault) {
+    if (gLinerCache == null) {
+      const g = ctx.createLinearGradient(LINER_X, 0.0, LINER_X + LINER_W, 0.0)
+      g.addColorStop(0.0, '#5f635c')
+      g.addColorStop(0.35, '#666962')
+      g.addColorStop(1.0, '#72736d')
+      gLinerCache = g
+    }
+    return gLinerCache
+  }
+  ensureDrawerCustom(ctx, theme)
+  return gLinerC
+}
+
+function linerTopGradient(ctx: CanvasRenderingContext2D, theme: ResolvedTheme): CanvasGradient {
+  if (theme.isDefault) {
+    if (gLinerTopCache == null) {
+      const g = ctx.createLinearGradient(0.0, LINER_Y, 0.0, LINER_Y + 26.0)
+      g.addColorStop(0.0, 'rgba(255,255,255,0.16)')
+      g.addColorStop(1.0, 'rgba(255,255,255,0.0)')
+      gLinerTopCache = g
+    }
+    return gLinerTopCache
+  }
+  ensureDrawerCustom(ctx, theme)
+  return gLinerTopC
+}
+
+function faceGradient(ctx: CanvasRenderingContext2D, theme: ResolvedTheme): CanvasGradient {
+  if (theme.isDefault) {
+    if (gFaceCache == null) {
+      const g = ctx.createLinearGradient(0.0, DRAWER_Y, 0.0, DRAWER_Y + DRAWER_H)
+      g.addColorStop(0.0, '#fffdf7')
+      g.addColorStop(0.3, '#fbf9f2')
+      g.addColorStop(0.68, '#f3f0e6')
+      g.addColorStop(1.0, '#e8e5d9')
+      gFaceCache = g
+    }
+    return gFaceCache
+  }
+  ensureDrawerCustom(ctx, theme)
+  return gFaceC
+}
+
+function faceTopGradient(ctx: CanvasRenderingContext2D, theme: ResolvedTheme): CanvasGradient {
+  if (theme.isDefault) {
+    if (gFaceTopCache == null) {
+      const g = ctx.createLinearGradient(0.0, DRAWER_Y, 0.0, DRAWER_Y + 10.0)
+      g.addColorStop(0.0, 'rgba(120,110,95,0.10)')
+      g.addColorStop(1.0, 'rgba(120,110,95,0.0)')
+      gFaceTopCache = g
+    }
+    return gFaceTopCache
+  }
+  ensureDrawerCustom(ctx, theme)
+  return gFaceTopC
+}
+
+// 卡片竖渐变：局部坐标 (0,0)→(0,245)。默认按调色板索引缓存；
+// 自定义（含单项 item.color/activeColor）按当前卡基色现建，绘制时 translate(0,top) 复用。
+let gCardMainCache: CanvasGradient[] | null = null
+function cardMainGradient(ctx: CanvasRenderingContext2D, index: number): CanvasGradient {
+  if (gCardMainCache == null) {
+    const arr: CanvasGradient[] = []
+    for (let k = 0; k < CARD_TOP_COLORS.length; k++) {
+      const g = ctx.createLinearGradient(0.0, 0.0, 0.0, 245.0)
+      g.addColorStop(0.0, CARD_TOP_COLORS[k])
+      g.addColorStop(0.5, CARD_BOT_COLORS[k])
+      g.addColorStop(1.0, CARD_TOP_COLORS[k])
+      arr.push(g)
+    }
+    gCardMainCache = arr
+  }
+  return gCardMainCache[index % CARD_TOP_COLORS.length]
+}
+
+/** 自定义卡渐变：由卡基色派生（顶部浅、中部深） */
+function cardMainGradientCustom(ctx: CanvasRenderingContext2D, base: string): CanvasGradient {
+  const g = ctx.createLinearGradient(0.0, 0.0, 0.0, 245.0)
+  const top = lerpColor(base, '#ffffff', 0.15)
+  const mid = lerpColor(base, '#000000', 0.15)
+  g.addColorStop(0.0, top)
+  g.addColorStop(0.5, mid)
+  g.addColorStop(1.0, top)
+  return g
+}
+
+// 卡片底部渐暗：原实现每帧按 top 新建 (0,top+118)→(0,bottom)。
+// 这里把 e 量化到 64 档，每档在局部坐标预建一条（端点位置最大偏差 <0.75px），消除逐帧创建。
+const CARD_DARK_LUT_SIZE = 64
+let gCardDarkCache: CanvasGradient[] | null = null
+let gCardDarkCustomKey: string = ''
+let gCardDarkCustomCache: CanvasGradient[] | null = null
+function cardDarkGradient(ctx: CanvasRenderingContext2D, e: number, theme: ResolvedTheme): CanvasGradient {
+  // 默认路径：原精确 LUT（坐标常量）
+  if (theme.isDefault) {
+    if (gCardDarkCache == null) {
+      const arr: CanvasGradient[] = []
+      for (let q = 0; q < CARD_DARK_LUT_SIZE; q++) {
+        const topQ = lerp(CARD_TOP_DOWN, CARD_TOP_UP, q / (CARD_DARK_LUT_SIZE - 1))
+        const g = ctx.createLinearGradient(0.0, 118.0, 0.0, CARD_BOTTOM - topQ)
+        g.addColorStop(0.0, 'rgba(0,0,0,0.0)')
+        g.addColorStop(0.6, 'rgba(0,0,0,0.10)')
+        g.addColorStop(1.0, 'rgba(0,0,0,0.40)')
+        arr.push(g)
+      }
+      gCardDarkCache = arr
+    }
+    const qi = clamp(Math.round(clamp01(e) * (CARD_DARK_LUT_SIZE - 1)), 0, CARD_DARK_LUT_SIZE - 1)
+    return gCardDarkCache[qi]
+  }
+  // 自定义：端点随 padding 几何（gCardBottom）
+  if (gCardDarkCustomKey != theme.key || gCardDarkCustomCache == null) {
+    const arr: CanvasGradient[] = []
+    for (let q = 0; q < CARD_DARK_LUT_SIZE; q++) {
+      const topQ = lerp(gCardTopDown, gCardTopUp, q / (CARD_DARK_LUT_SIZE - 1))
+      const g = ctx.createLinearGradient(0.0, 118.0, 0.0, gCardBottom - topQ)
+      g.addColorStop(0.0, 'rgba(0,0,0,0.0)')
+      g.addColorStop(0.6, 'rgba(0,0,0,0.10)')
+      g.addColorStop(1.0, 'rgba(0,0,0,0.40)')
+      arr.push(g)
+    }
+    gCardDarkCustomCache = arr
+    gCardDarkCustomKey = theme.key
+  }
+  const qi = clamp(Math.round(clamp01(e) * (CARD_DARK_LUT_SIZE - 1)), 0, CARD_DARK_LUT_SIZE - 1)
+  return gCardDarkCustomCache[qi]
+}
+
+// ---- 抽屉投影：10 → 5 → 3 层（覆盖范围不变，单层 alpha 按累计不透明度补偿 0.024→0.039）----
+const DRAWER_SHADOW_GEO: number[][] = []
+const DRAWER_SHADOW_STYLE: string[] = []
+for (let i = 0; i < 3; i++) {
+  const r = 2.0 + 22.0 * i / 2.0
+  const xs = r * 2.6
+  const h = 20.0 + r * 1.1
+  const bottom = DRAWER_Y + DRAWER_H + 2.0 + r * 1.1
+  DRAWER_SHADOW_GEO.push([MID_X - 280.0 - xs, bottom - h, 560.0 + 2.0 * xs, h, 14.0 + r * 0.4])
+  DRAWER_SHADOW_STYLE.push('rgba(70,60,52,0.039)')
+}
+
+export const SPEC_DRAWER: MXNavVariantSpec = {
+  width: 960.0,
+  height: 380.0,
+  slots: [182.0, 330.5, 479.5, 626.5, 777.5],
+  duration: 280.0,
+  hitTop: 18.0,
+  hitBottom: 348.0,
+  glass: false,
+  glassLeft: 0.0,
+  glassTop: 0.0,
+  glassWidth: 0.0,
+  glassHeight: 0.0,
+  glassRadius: 0.0,
+  glassBlur: 0.0,
+  glassColor: '',
+  glassBorder: ''
+}
+
+function cardTopColor(i: number): string {
+  return CARD_TOP_COLORS[i % CARD_TOP_COLORS.length]
+}
+
+function cardBottomColor(i: number): string {
+  return CARD_BOT_COLORS[i % CARD_BOT_COLORS.length]
+}
+
+function cardDarkBottomColor(i: number): string {
+  return CARD_DARK_BOT_COLORS[i % CARD_DARK_BOT_COLORS.length]
+}
+
+function scaleRgbaAlpha(s: string, k: number): string {
+  if (k == 1.0) return s
+  const i = s.lastIndexOf(',')
+  const j = s.lastIndexOf(')')
+  if (i < 0 || j < 0 || j <= i) return s
+  const a = parseFloat(s.substring(i + 1, j)) * k
+  return s.substring(0, i + 1) + ('' + a) + ')'
+}
+
+/** 标签字体串（按主题签名缓存） */
+let gFontCache: string = ''
+let gFontCacheKey: string = ''
+function labelFont(theme: ResolvedTheme): string {
+  if (gFontCacheKey != theme.key || gFontCache.length == 0) {
+    gFontCache = theme.fontWeight + ' ' + ('' + theme.fontSize) + 'px ' + theme.fontFamily
+    gFontCacheKey = theme.key
+  }
+  return gFontCache
+}
+
+const HEX_DIGITS = '0123456789abcdef'
+function hex2(v: number): string {
+  const x = v < 0 ? 0 : (v > 255 ? 255 : v)
+  return HEX_DIGITS.charAt((x >> 4) & 15) + HEX_DIGITS.charAt(x & 15)
+}
+
+/** 十六进制颜色插值，返回 '#rrggbb'（供后续再次 parseHexColor/渐变派生使用） */
+function lerpHexColor(a: string, b: string, t: number): string {
+  const ca = parseHexColor(a)
+  const cb = parseHexColor(b)
+  const k = clamp01(t)
+  return '#' + hex2(Math.round(lerp(ca[0], cb[0], k))) + hex2(Math.round(lerp(ca[1], cb[1], k))) + hex2(Math.round(lerp(ca[2], cb[2], k)))
+}
+
+/** 卡基色：单项 item.activeColor/color 优先，其次主题 inactive→active 随 e 过渡（始终为 hex） */
+function cardBaseColor(e: number, item: MXNavItem, theme: ResolvedTheme): string {
+  if (e >= 0.5 && item.activeColor != null) return item.activeColor
+  if (e < 0.5 && item.color != null) return item.color
+  return lerpHexColor(theme.inactiveColor, theme.activeColor, clamp01(e))
+}
+
+/** 抽屉面投影（下方柔和；shadowIntensity 缩放 alpha，纵向跟随 paddingY） */
+function drawDrawerShadow(ctx: CanvasRenderingContext2D, theme: ResolvedTheme): void {
+  const k = theme.shadowIntensity
+  if (k <= 0.0) return
+  const py = theme.isDefault ? 0.0 : (theme.paddingY > 0 ? theme.paddingY : 0.0)
+  for (let i = 0; i < DRAWER_SHADOW_GEO.length; i++) {
+    const row = DRAWER_SHADOW_GEO[i]
+    roundRectPath(ctx, row[0], row[1] + py, row[2], row[3], row[4])
+    ctx.fillStyle = k == 1.0 ? DRAWER_SHADOW_STYLE[i] : scaleRgbaAlpha(DRAWER_SHADOW_STYLE[i], k)
+    ctx.fill()
+  }
+}
+
+/** 深灰内衬（卡片背后的背板，顶部圆角、下部被抽屉挡住） */
+function drawLiner(ctx: CanvasRenderingContext2D, theme: ResolvedTheme): void {
+  const r = theme.isDefault ? LINER_R : Math.min(theme.radius, gLinerW * 0.5)
+  roundRectPath(ctx, gLinerX, gLinerY, gLinerW, gLinerBottom - gLinerY, r)
+  ctx.fillStyle = linerGradient(ctx, theme)
+  ctx.fill()
+  // 内衬顶边细高光 + 内侧暗影
+  ctx.save()
+  roundRectPath(ctx, gLinerX, gLinerY, gLinerW, gLinerBottom - gLinerY, r)
+  ctx.clip()
+  ctx.fillStyle = linerTopGradient(ctx, theme)
+  ctx.fillRect(gLinerX, gLinerY, gLinerW, 26.0)
+  ctx.restore()
+}
+
+/** 抽屉正面 + 把手 */
+function drawDrawerFace(ctx: CanvasRenderingContext2D, theme: ResolvedTheme): void {
+  const r = theme.isDefault ? DRAWER_R : Math.min(theme.radius, gDrawerW * 0.5)
+  roundRectPath(ctx, gDrawerX, gDrawerY, gDrawerW, gDrawerH, r)
+  ctx.fillStyle = faceGradient(ctx, theme)
+  ctx.fill()
+
+  // 顶缘 1px 亮线 + 内侧顶影
+  ctx.save()
+  roundRectPath(ctx, gDrawerX, gDrawerY, gDrawerW, gDrawerH, r)
+  ctx.clip()
+  ctx.beginPath()
+  ctx.moveTo(gDrawerX + 14.0, gDrawerY + 1.0)
+  ctx.lineTo(gDrawerX + gDrawerW - 14.0, gDrawerY + 1.0)
+  ctx.lineWidth = 1.6
+  ctx.strokeStyle = 'rgba(255,255,255,0.95)'
+  ctx.stroke()
+  ctx.fillStyle = faceTopGradient(ctx, theme)
+  ctx.fillRect(gDrawerX, gDrawerY, gDrawerW, 10.0)
+  ctx.restore()
+
+  roundRectPath(ctx, gDrawerX + 0.5, gDrawerY + 0.5, gDrawerW - 1.0, gDrawerH - 1.0, r - 0.5)
+  ctx.lineWidth = 1.0
+  ctx.strokeStyle = 'rgba(140,130,112,0.25)'
+  ctx.stroke()
+
+  // 把手
+  const handleColor = theme.isDefault ? '#71716c' : lerpColor(theme.barColor, '#000000', 0.35)
+  roundRectPath(ctx, HANDLE_X, gHandleY, HANDLE_W, HANDLE_H, 3.5)
+  ctx.fillStyle = handleColor
+  ctx.fill()
+}
+
+/**
+ * 画一张书签卡。e：0=低位（未选中），1=高位（选中）。
+ * 不画层级遮挡——由调用方按「其他卡 → 旧卡 → 新卡 → 抽屉面」顺序调用。
+ */
+function drawCard(ctx: CanvasRenderingContext2D, index: number, cx: number, e: number, item: MXNavItem, labelAlpha: number, theme: ResolvedTheme): void {
+  const top = lerp(gCardTopDown, gCardTopUp, e)
+  const w = lerp(CARD_W, CARD_W_ACTIVE, e)
+  const x0 = cx - w * 0.5
+  const bottom = gCardBottom
+  const r = theme.isDefault ? CARD_R : Math.min(theme.radius, w * 0.5)
+  const k = theme.shadowIntensity
+
+  // 阴影（仅选中卡较明显：右侧 + 下方柔影；shadowIntensity 缩放 alpha）
+  if (e > 0.01 && k > 0.0) {
+    ctx.save()
+    ctx.globalAlpha = e * k
+    roundRectPath(ctx, x0 + 3.0, top + 4.0, w, bottom - top, r)
+    ctx.fillStyle = 'rgba(60,50,45,0.16)'
+    ctx.fill()
+    roundRectPath(ctx, x0 + 6.0, top + 8.0, w + 2.0, bottom - top, r + 2.0)
+    ctx.fillStyle = 'rgba(60,50,45,0.10)'
+    ctx.fill()
+    ctx.restore()
+  }
+
+  // 卡体（非选中卡用纯色 + 顶部亮带；选中/过渡中的卡用渐变）
+  if (e > 0.01) {
+    // 渐变定义在局部坐标并缓存，translate(0,top) 后与原 (0,top)→(0,top+245) 完全等价
+    ctx.save()
+    ctx.translate(0.0, top)
+    roundRectPath(ctx, x0, 0.0, w, bottom - top, r)
+    const cb = cardBaseColor(e, item, theme)
+    ctx.fillStyle = theme.isDefault ? cardMainGradient(ctx, index) : cardMainGradientCustom(ctx, cb)
+    ctx.fill()
+    ctx.restore()
+  } else {
+    roundRectPath(ctx, x0, top, w, bottom - top, r)
+    ctx.fillStyle = theme.isDefault ? cardBottomColor(index) : lerpColor(cardBaseColor(e, item, theme), '#000000', 0.12)
+    ctx.fill()
+    // 顶部柔光带
+    roundRectPath(ctx, x0 + 3.0, top + 2.0, w - 6.0, 26.0, 10.0)
+    ctx.fillStyle = 'rgba(255,255,255,0.20)'
+    ctx.fill()
+  }
+
+  // 选中卡的底部渐暗（圆角矩形，不超出卡宽，免 clip）
+  if (e > 0.01) {
+    ctx.save()
+    ctx.globalAlpha = e
+    ctx.translate(0.0, top)
+    ctx.fillStyle = cardDarkGradient(ctx, e, theme)
+    roundRectPath(ctx, x0 + 1.0, 118.0, w - 2.0, bottom - top - 118.0, 18.0)
+    ctx.fill()
+    ctx.restore()
+  }
+
+  // 卡顶短横线
+  roundRectPath(ctx, cx - LINE_W * 0.5, top + LINE_Y_OFF - LINE_H * 0.5, LINE_W, LINE_H, 2.5)
+  ctx.fillStyle = 'rgba(0,0,0,0.16)'
+  ctx.fill()
+
+  // 图标（iconSize / iconStrokeWidth 支持主题与单项覆盖）
+  const baseSize = item.iconSize != null ? item.iconSize : theme.iconSize
+  const iconSize = baseSize * lerp(1.0, 52.0 / 49.5, e)
+  const iconCy = top + ICON_DY
+  const iconColor = theme.isDefault ? COLOR_ICON : theme.labelColor
+  const swIcon = theme.iconStrokeWidth
+  if (item.icon == 'bookmark') {
+    drawNavBookmarkTopLine(ctx, cx, iconCy, navIconNaturalSize(item.icon, iconSize), iconColor, swIcon)
+  } else {
+    drawNavIcon(ctx, item.icon, cx, iconCy, navIconNaturalSize(item.icon, iconSize), iconColor, swIcon)
+  }
+
+  // 选中标签 + 细分隔线
+  if (labelAlpha > 0.001) {
+    ctx.save()
+    ctx.globalAlpha = labelAlpha
+    ctx.font = labelFont(theme)
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillStyle = item.labelColor != null ? item.labelColor : (theme.isDefault ? COLOR_LABEL : theme.labelActiveColor)
+    ctx.fillText(item.label, cx, top + LABEL_DY)
+    roundRectPath(ctx, cx - 32.0, top + 171.5, 64.0, 2.0, 1.0)
+    ctx.fillStyle = 'rgba(0,0,0,0.12)'
+    ctx.fill()
+    ctx.restore()
+  }
+
+  // 选中卡白色描边
+  if (e > 0.01) {
+    roundRectPath(ctx, x0 + 0.75, top + 0.75, w - 1.5, bottom - top - 1.5, r - 0.75)
+    ctx.lineWidth = 1.5
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)'
+    // 注意：描边也要按 e 淡入
+    ctx.save()
+    ctx.globalAlpha = e
+    ctx.stroke()
+    ctx.restore()
+  }
+}
+
+/** 标签透明度：e=0 低位（被抽屉遮住/无标签），e 足够大（卡升到 top<50）才淡入 */
+function labelAlphaOf(e: number, theme: ResolvedTheme): number {
+  const top = lerp(gCardTopDown, gCardTopUp, e)
+  return clamp01((52.0 - top) / 26.0)
+}
+
+export function drawDrawer(ctx: CanvasRenderingContext2D, frame: MXNavFrame): void {
+  const items = frame.items
+  const count = items.length
+  if (count <= 0) return
+
+  const active = clamp(frame.activeIndex, 0, count - 1)
+  const prevRaw = clamp(frame.prevIndex, 0, count - 1)
+  const p = clamp01(frame.progress)
+  const rest = p >= 1.0 || prevRaw == active
+  const from = rest ? active : prevRaw
+  const to = active
+  const theme = frame.theme
+  beginDrawerFrame(theme)
+
+  const D = SPEC_DRAWER.duration
+  const t = p * D
+  const px = theme.paddingX > 0 ? theme.paddingX : 0.0
+  const slots = paddedSlots(resolveSlots(SPEC_DRAWER.slots, count), px)
+
+  // 运动因子 q：0→1（旧卡 e = 1-q 下落，新卡 e = q 上冲）
+  let q = 1.0
+  if (!rest) {
+    q = easeInOutSine(clamp01((t - T_DELAY) / T_MOVE))
+  }
+
+  // ---- 1. 抽屉投影 + 内衬
+  drawDrawerShadow(ctx, theme)
+  drawLiner(ctx, theme)
+
+  // ---- 2. 卡片：先画不在过渡中的，再旧卡、再新卡（新卡在最上层）
+  for (let i = 0; i < count; i++) {
+    if (!rest && (i == from || i == to)) continue
+    const e = rest ? (i == to ? 1.0 : 0.0) : 0.0
+    drawCard(ctx, i, slots[i], e, items[i], e > 0.01 ? 1.0 : 0.0, theme)
+  }
+  if (!rest) {
+    const eOld = 1.0 - q
+    const eNew = q
+    drawCard(ctx, from, slots[from], eOld, items[from], labelAlphaOf(eOld, theme), theme)
+    drawCard(ctx, to, slots[to], eNew, items[to], labelAlphaOf(eNew, theme), theme)
+  }
+
+  // ---- 3. 抽屉正面 + 把手（盖住卡片下半部）
+  drawDrawerFace(ctx, theme)
+}

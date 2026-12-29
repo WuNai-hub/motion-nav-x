@@ -1,0 +1,19 @@
+# 编译产物
+unpackage/
+build/
+dist/
+
+# 依赖
+node_modules/
+
+# 编辑器与系统
+.hbuilderx/
+.hbuilderv/
+.DS_Store
+
+# 环境变量（可能含密钥，禁止入库）
+.env
+.env.local
+
+# 日志
+*.log

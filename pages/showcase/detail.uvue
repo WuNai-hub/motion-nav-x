@@ -1,0 +1,261 @@
+<template>
+  <view class="page">
+    <!-- 自定义顶栏：返回 + 标题（本页无底部导航，整页覆盖场景页） -->
+    <view class="navbar" :style="navbarStyle">
+      <view class="back" @click="goBack">
+        <text class="back-arrow">‹</text>
+        <text class="back-text">返回</text>
+      </view>
+      <text class="nav-title">详情页</text>
+      <text class="nav-right"></text>
+    </view>
+
+    <scroll-view class="scroll">
+      <view class="body">
+        <!-- 来源信息 -->
+        <view class="source">
+          <view class="source-row">
+            <text class="source-label">来自场景</text>
+            <text class="source-value">{{ sourceText }}</text>
+          </view>
+          <view class="source-row">
+            <text class="source-label">当前标签</text>
+            <text class="source-value">{{ tabText }}</text>
+          </view>
+        </view>
+
+        <!-- 底栏显隐说明 -->
+        <view class="notice">
+          <text class="notice-icon">①</text>
+          <text class="notice-text">这里是整页覆盖的二级页，页面内没有底部导航；点击左上角「返回」或系统返回后，底部导航会恢复显示。</text>
+        </view>
+
+        <view class="article">
+          <text class="article-title">{{ articleTitle }}</text>
+          <text class="article-p">这是一级页内容在二级页的延伸：场景页点击「查看下一页 · 详情」通过 uni.navigateTo 打开本页，页面栈压入一层，底栏随场景页一起被完全遮挡。</text>
+          <text class="article-p">uni-app x 的页面跳转由原生导航容器承载，二级页以整页方式覆盖当前页面，因此不需要（也无法）单独隐藏某个视图——手写底栏自然不可见。</text>
+          <text class="article-p">点击返回触发 uni.navigateBack，页面栈弹出本页，场景页重新可见，底部导航也随之恢复显示，选中态保持在离开前的标签。</text>
+        </view>
+
+        <view class="ghost-btn" @click="goBack">
+          <text class="ghost-btn-text">返回场景页（navigateBack）</text>
+        </view>
+        <view class="tail"></view>
+      </view>
+    </scroll-view>
+  </view>
+</template>
+
+<script setup lang="uts">
+  /**
+   * Showcase 二级详情页：整页覆盖，无底栏。
+   *
+   * 页面参数（--pageQuery）：
+   * - from=<variant>：来源场景款型；
+   * - tab=<key>：来源场景当前选中的标签 key。
+   */
+  import { getVariantDisplayName, getVariantNo } from '../../uni_modules/dange-mx-bottom-nav/components/mx-bottom-nav/nav-registry.uts'
+  import { MX_NAV_DEFAULT_ITEMS } from '../../uni_modules/dange-mx-bottom-nav/components/mx-bottom-nav/nav-types.uts'
+
+  const winInfo = uni.getWindowInfo()
+  const statusBarH = ref(winInfo.statusBarHeight > 0 ? winInfo.statusBarHeight : 0)
+
+  const from = ref('')
+  const tab = ref('')
+
+  const navbarStyle = computed((): string => {
+    return 'padding-top: ' + (statusBarH.value + 8) + 'px;'
+  })
+
+  const labelOf = (key: string): string => {
+    const items = MX_NAV_DEFAULT_ITEMS
+    for (let i = 0; i < items.length; i++) {
+      if (items[i].key == key) return items[i].label
+    }
+    return key
+  }
+
+  const sourceText = computed((): string => {
+    if (from.value.length == 0) return '未指定'
+    return getVariantNo(from.value) + ' ' + from.value + ' · ' + getVariantDisplayName(from.value)
+  })
+
+  const tabText = computed((): string => {
+    if (tab.value.length == 0) return '未指定'
+    return labelOf(tab.value) + '（' + tab.value + '）'
+  })
+
+  const articleTitle = computed((): string => {
+    return labelOf(tab.value) + ' · 详情'
+  })
+
+  const goBack = (): void => {
+    uni.navigateBack({ delta: 1 })
+  }
+
+  const initLayout = (): void => {
+    const wi = uni.getWindowInfo()
+    if (wi.statusBarHeight > 0) statusBarH.value = wi.statusBarHeight
+  }
+
+  const onWinResize = (_opts: OnResizeOptions): void => {
+    initLayout()
+  }
+  onResize(onWinResize)
+
+  onReady(() => {
+    initLayout()
+  })
+
+  onLoad((options: OnLoadOptions) => {
+    const f = options.getString('from', '')
+    const t = options.getString('tab', '')
+    if (f.length > 0) from.value = f
+    if (t.length > 0) tab.value = t
+    console.log('[showcase-detail] onLoad from=' + from.value + ' tab=' + tab.value)
+  })
+</script>
+
+<style>
+  .page {
+    flex: 1;
+    flex-direction: column;
+    background-color: #f6f7f9;
+  }
+
+  .navbar {
+    flex-direction: row;
+    align-items: center;
+    padding-left: 16px;
+    padding-right: 16px;
+    padding-bottom: 10px;
+    background-color: #ffffff;
+  }
+
+  .back {
+    flex-direction: row;
+    align-items: center;
+    padding: 6px 10px 6px 0px;
+  }
+
+  .back-arrow {
+    font-size: 24px;
+    color: #2f6bff;
+    margin-right: 2px;
+  }
+
+  .back-text {
+    font-size: 15px;
+    color: #2f6bff;
+  }
+
+  .nav-title {
+    flex: 1;
+    text-align: center;
+    font-size: 17px;
+    font-weight: 700;
+    color: #17181d;
+  }
+
+  .nav-right {
+    width: 46px;
+  }
+
+  .scroll {
+    flex: 1;
+  }
+
+  .body {
+    flex-direction: column;
+    padding: 14px 16px 24px 16px;
+  }
+
+  .source {
+    flex-direction: column;
+    padding: 14px 16px;
+    border-radius: 16px;
+    background-color: #ffffff;
+  }
+
+  .source-row {
+    flex-direction: row;
+    align-items: center;
+    padding-top: 4px;
+    padding-bottom: 4px;
+  }
+
+  .source-label {
+    width: 76px;
+    font-size: 12px;
+    color: #8a8f9c;
+  }
+
+  .source-value {
+    flex: 1;
+    font-size: 14px;
+    font-weight: 600;
+    color: #1d2029;
+  }
+
+  .notice {
+    flex-direction: row;
+    align-items: flex-start;
+    margin-top: 12px;
+    padding: 12px 14px;
+    border-radius: 14px;
+    background-color: #eaf1ff;
+  }
+
+  .notice-icon {
+    font-size: 13px;
+    color: #2f6bff;
+    margin-right: 8px;
+  }
+
+  .notice-text {
+    flex: 1;
+    font-size: 12px;
+    line-height: 18px;
+    color: #33415e;
+  }
+
+  .article {
+    flex-direction: column;
+    margin-top: 14px;
+    padding: 16px;
+    border-radius: 16px;
+    background-color: #ffffff;
+  }
+
+  .article-title {
+    font-size: 18px;
+    font-weight: 700;
+    color: #17181d;
+  }
+
+  .article-p {
+    font-size: 13px;
+    line-height: 20px;
+    color: #4b5060;
+    margin-top: 10px;
+  }
+
+  .ghost-btn {
+    margin-top: 16px;
+    padding: 13px 0px;
+    border-radius: 14px;
+    border-width: 1px;
+    border-color: #2f6bff;
+    align-items: center;
+  }
+
+  .ghost-btn-text {
+    font-size: 14px;
+    font-weight: 700;
+    color: #2f6bff;
+  }
+
+  .tail {
+    height: 12px;
+  }
+</style>

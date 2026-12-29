@@ -1,0 +1,436 @@
+/**
+ * 款 05 · 翻面选中（flip）
+ *
+ *
+ * 逻辑画布 960×292：
+ * - x 向按原像素宽度等比（外框 x 80..878，798×227，r=42，居中 479）；
+ * - y 向上偏移 Y_OFF = 200：外框 y 226..452 → 逻辑 26..252；磁贴正面 y 245..424 → 45..224，
+ *   斜面 424..433 → 224..233，底唇 433..444 → 233..244；槽位中心 x = [172, 326, 479.5, 633.5, 787]。
+ *
+ * P1A 主题化：外壳/托盘/磁贴/图标/标签配色、字号字重、图标尺寸、描边、圆角、投影强度取自 frame.theme；
+ * paddingX/paddingY 作用于绘制几何（外壳/托盘/磁贴内缩、iconCy/标签下移），默认 0 时逐像素不变。
+ *
+ * 动效（duration 420ms）：
+ * - 0–215ms：旧选中块与新选中块同时绕水平中轴翻 180°（rotateX → scaleY = |cos θ|，θ=90° 时成 ~11px 横条），
+ *   θ<90° 显示原面，θ≥90° 换成背面（旧块 金→白、新块 白→金，图标/标签随面切换）；
+ * - 215–420ms：翻过 90° 落回后，新块轻微凸起 + 缩放回弹（100ms 内衰减）。
+ */
+
+import { MXNavFrame, MXNavItem, MXNavVariantSpec, ResolvedTheme } from '../nav-types.uts'
+import { clamp01, clamp, lerp, resolveSlots, paddedSlots, lerpColor, roundRectPath, safeScale } from '../nav-math.uts'
+import { drawNavIcon, navIconNaturalSize } from '../nav-icons.uts'
+
+const Y_OFF = 200.0
+
+const SHELL_X = 80.0
+const SHELL_Y = 226.0 - Y_OFF
+const SHELL_W = 798.0
+const SHELL_H = 227.0
+const SHELL_R = 42.0
+const MID_X = 479.0
+
+const TRAY_X = 91.0
+const TRAY_Y = 237.0 - Y_OFF
+const TRAY_W = 776.0
+const TRAY_H = 207.0
+const TRAY_R = 34.0
+
+const TILE_W = 149.0
+const TILE_TOP = 245.0 - Y_OFF
+const FACE_H = 179.0
+const TILE_BOTTOM = 444.0 - Y_OFF
+const TILE_R = 14.0
+const FLIP_AXIS_Y = 334.5 - Y_OFF
+
+const ICON_CY = 335.0 - Y_OFF
+const ICON_CY_SEL = 316.5 - Y_OFF
+const ICON_BASE = 52.0
+const LABEL_CY = 381.5 - Y_OFF
+
+const COLOR_ICON = '#33302b'
+const COLOR_ICON_SEL = '#1d1808'
+const COLOR_LABEL_SEL = '#1c1508'
+const STROKE_BASE = 4.5
+const STROKE_SEL = 5.0
+
+const T_FLIP = 215.0
+
+// ---------------------------------------------------------------- padding 生效的绘制几何
+// 默认 paddingX=paddingY=0 时下列变量恒等于上面的常量，绘制逐像素不变。
+
+let gShellX = SHELL_X
+let gShellY = SHELL_Y
+let gShellW = SHELL_W
+let gShellH = SHELL_H
+let gTrayX = TRAY_X
+let gTrayY = TRAY_Y
+let gTrayW = TRAY_W
+let gTrayH = TRAY_H
+let gTileTop = TILE_TOP
+let gTileBottom = TILE_BOTTOM
+let gFaceH = FACE_H
+let gFlipAxisY = FLIP_AXIS_Y
+let gIconCY = ICON_CY
+let gIconCYSel = ICON_CY_SEL
+let gLabelCY = LABEL_CY
+
+function beginFlipFrame(theme: ResolvedTheme): void {
+  const px = theme.paddingX > 0 ? theme.paddingX : 0.0
+  const py = theme.paddingY > 0 ? theme.paddingY : 0.0
+  gShellX = SHELL_X + px
+  gShellY = SHELL_Y + py
+  gShellW = SHELL_W - 2.0 * px
+  gShellH = SHELL_H - 2.0 * py
+  gTrayX = TRAY_X + px
+  gTrayY = TRAY_Y + py
+  gTrayW = TRAY_W - 2.0 * px
+  gTrayH = TRAY_H - 2.0 * py
+  gTileTop = TILE_TOP + py
+  gTileBottom = TILE_BOTTOM - py
+  // 磁贴总高 = 正面 + 斜面 7.5 + 底唇约 12.5（与迁移前 179 + 20 = 199 一致）
+  gFaceH = (TILE_BOTTOM - TILE_TOP) - 20.0 - 2.0 * py
+  gFlipAxisY = gTileTop + gFaceH * 0.5
+  gIconCY = ICON_CY + py
+  gIconCYSel = ICON_CY_SEL + py
+  gLabelCY = LABEL_CY + py
+}
+
+export const SPEC_FLIP: MXNavVariantSpec = {
+  width: 960.0,
+  height: 292.0,
+  slots: [172.0, 326.0, 479.5, 633.5, 787.0],
+  duration: 420.0,
+  hitTop: 25.0,
+  hitBottom: 258.0,
+  glass: false,
+  glassLeft: 0.0,
+  glassTop: 0.0,
+  glassWidth: 0.0,
+  glassHeight: 0.0,
+  glassRadius: 0.0,
+  glassBlur: 0.0,
+  glassColor: '',
+  glassBorder: ''
+}
+
+// ---------------------------------------------------------------- 静态渐变缓存（按 theme.key）
+
+let gShellCache: CanvasGradient | null = null
+let gLipCache: CanvasGradient | null = null
+let gShellCustomKey: string = ''
+let gShellCustomCache: CanvasGradient | null = null
+
+function shellGradient(ctx: CanvasRenderingContext2D, theme: ResolvedTheme): CanvasGradient {
+  if (theme.isDefault) {
+    if (gShellCache == null) {
+      const g = ctx.createLinearGradient(SHELL_X, SHELL_Y, SHELL_X + SHELL_W, SHELL_Y + SHELL_H)
+      g.addColorStop(0.0, '#fffaf3')
+      g.addColorStop(0.32, '#f6efe1')
+      g.addColorStop(0.68, '#e6dcc7')
+      g.addColorStop(1.0, '#c8bea8')
+      gShellCache = g
+    }
+    return gShellCache
+  }
+  if (gShellCustomKey != theme.key || gShellCustomCache == null) {
+    const g = ctx.createLinearGradient(SHELL_X, SHELL_Y, SHELL_X + SHELL_W, SHELL_Y + SHELL_H)
+    g.addColorStop(0.0, theme.barColorFrom)
+    g.addColorStop(0.5, lerpColor(theme.barColorFrom, theme.barColorTo, 0.5))
+    g.addColorStop(1.0, theme.barColorTo)
+    gShellCustomCache = g
+    gShellCustomKey = theme.key
+  }
+  return gShellCustomCache
+}
+
+function lipGradient(ctx: CanvasRenderingContext2D): CanvasGradient {
+  if (gLipCache == null) {
+    const g = ctx.createLinearGradient(0.0, TILE_BOTTOM - 8.0, 0.0, TILE_BOTTOM + 2.0)
+    g.addColorStop(0.0, 'rgba(133,124,113,0.0)')
+    g.addColorStop(0.55, 'rgba(133,124,113,0.75)')
+    g.addColorStop(1.0, 'rgba(112,104,94,0.9)')
+    gLipCache = g
+  }
+  return gLipCache
+}
+
+/** 标签字体串（按主题签名缓存） */
+let gFontCache: string = ''
+let gFontCacheKey: string = ''
+function labelFont(theme: ResolvedTheme): string {
+  if (gFontCacheKey != theme.key || gFontCache.length == 0) {
+    gFontCache = theme.fontWeight + ' ' + ('' + theme.fontSize) + 'px ' + theme.fontFamily
+    gFontCacheKey = theme.key
+  }
+  return gFontCache
+}
+
+function scaleRgbaAlpha(s: string, k: number): string {
+  if (k == 1.0) return s
+  const i = s.lastIndexOf(',')
+  const j = s.lastIndexOf(')')
+  if (i < 0 || j < 0 || j <= i) return s
+  const a = parseFloat(s.substring(i + 1, j)) * k
+  return s.substring(0, i + 1) + ('' + a) + ')'
+}
+
+/** 外框投影（柔和、向下拖尾；4 层 → 3 层，alpha 按层数补偿保持叠级黑度） */
+function drawShellShadow(ctx: CanvasRenderingContext2D, theme: ResolvedTheme): void {
+  const k = theme.shadowIntensity
+  if (k <= 0.0) return
+  const s = k == 1.0 ? 'rgba(95,80,60,0.034)' : scaleRgbaAlpha('rgba(95,80,60,0.034)', k)
+  const layers = 3
+  for (let i = 0; i < layers; i++) {
+    const r = 2.0 + 26.0 * i / (layers - 1)
+    const xs = r * 2.4
+    const h = 30.0 + r * 1.3
+    const bottom = gShellY + gShellH + 3.0 + r * 1.2
+    roundRectPath(ctx, MID_X - 260.0 - xs, bottom - h, 520.0 + 2.0 * xs, h, 18.0 + r * 0.45)
+    ctx.fillStyle = s
+    ctx.fill()
+  }
+}
+
+/** 外框壳 + 深色托盘 + 底部唇边（磁贴之前的底层；不用 clip，减少软件光栅开销） */
+function drawShellAndTray(ctx: CanvasRenderingContext2D, theme: ResolvedTheme): void {
+  const shellR = theme.isDefault ? SHELL_R : Math.min(theme.radius, gShellW * 0.5)
+  // 外壳
+  roundRectPath(ctx, gShellX, gShellY, gShellW, gShellH, shellR)
+  ctx.fillStyle = shellGradient(ctx, theme)
+  ctx.fill()
+
+  // 外壳顶部亮边（细条，位于圆角内）
+  roundRectPath(ctx, gShellX + 34.0, gShellY + 1.5, gShellW - 68.0, 3.0, 1.5)
+  ctx.fillStyle = 'rgba(255,255,255,0.55)'
+  ctx.fill()
+  // 外壳底部暗边
+  roundRectPath(ctx, gShellX + 28.0, gShellY + gShellH - 8.0, gShellW - 56.0, 6.0, 3.0)
+  ctx.fillStyle = 'rgba(120,105,85,0.30)'
+  ctx.fill()
+
+  // 托盘（内部深色；纯色 + 顶部暗带，省掉大块渐变光栅化）
+  const trayFill = theme.isDefault ? '#2c2925' : lerpColor(theme.barColorTo, '#000000', 0.42)
+  const trayFill2 = theme.isDefault ? '#211f21' : lerpColor(theme.barColorTo, '#000000', 0.55)
+  roundRectPath(ctx, gTrayX, gTrayY, gTrayW, gTrayH, TRAY_R)
+  ctx.fillStyle = trayFill
+  ctx.fill()
+  roundRectPath(ctx, gTrayX + 26.0, gTrayY + 2.0, gTrayW - 52.0, 18.0, 9.0)
+  ctx.fillStyle = trayFill2
+  ctx.fill()
+
+  // 托盘底边：一条暗缝（磁贴下方露出的托盘内沿）
+  ctx.fillStyle = 'rgba(72,64,54,0.55)'
+  ctx.fillRect(gTrayX + 30.0, gTrayY + gTrayH - 3.0, gTrayW - 60.0, 3.0)
+  // 托盘底部唇边（受光；画在托盘内侧的横向亮带，不超出圆角）
+  ctx.fillStyle = lipGradient(ctx)
+  ctx.fillRect(gTrayX + 26.0, gTileBottom - 8.0, gTrayW - 52.0, 10.0)
+
+  // 托盘与外壳之间的细暗缝
+  roundRectPath(ctx, gTrayX - 0.5, gTrayY - 0.5, gTrayW + 1.0, gTrayH + 1.0, TRAY_R + 0.5)
+  ctx.lineWidth = 1.2
+  ctx.strokeStyle = 'rgba(60,48,36,0.45)'
+  ctx.stroke()
+}
+
+/** 金色磁贴正面渐变（局部坐标 0→gFaceH，缓存；调用方 translate(0, top) 后绘制）。
+ *  默认原 5 停靠点精确路径；自定义由 activeColor 派生。 */
+let gGoldCache: CanvasGradient | null = null
+let gGoldCacheH: number = -1.0
+let gGoldCustomKey: string = ''
+let gGoldCustomCache: CanvasGradient | null = null
+let gGoldCustomH: number = -1.0
+function goldGradient(ctx: CanvasRenderingContext2D, theme: ResolvedTheme): CanvasGradient {
+  if (theme.isDefault) {
+    if (gGoldCache == null || gGoldCacheH != gFaceH) {
+      const g = ctx.createLinearGradient(0.0, 0.0, 0.0, gFaceH)
+      g.addColorStop(0.0, '#fddb83')
+      g.addColorStop(0.28, '#fad073')
+      g.addColorStop(0.58, '#f7c75c')
+      g.addColorStop(0.85, '#f4bb46')
+      g.addColorStop(1.0, '#f3bd4b')
+      gGoldCache = g
+      gGoldCacheH = gFaceH
+    }
+    return gGoldCache
+  }
+  if (gGoldCustomKey != theme.key || gGoldCustomH != gFaceH || gGoldCustomCache == null) {
+    const g = ctx.createLinearGradient(0.0, 0.0, 0.0, gFaceH)
+    const c = theme.activeColor
+    g.addColorStop(0.0, lerpColor(c, '#ffffff', 0.22))
+    g.addColorStop(0.28, c)
+    g.addColorStop(0.58, lerpColor(c, '#000000', 0.10))
+    g.addColorStop(0.85, lerpColor(c, '#000000', 0.24))
+    g.addColorStop(1.0, lerpColor(c, '#000000', 0.34))
+    gGoldCustomCache = g
+    gGoldCustomKey = theme.key
+    gGoldCustomH = gFaceH
+  }
+  return gGoldCustomCache
+}
+
+/** 画一块磁贴（正面 + 斜面 + 底唇 + 图标/标签），cx 为磁贴中心 x，active 判断金/白面 */
+function drawTileFace(ctx: CanvasRenderingContext2D, cx: number, active: boolean, item: MXNavItem, liftY: number, theme: ResolvedTheme): void {
+  const icon = item.icon
+  const label = item.label
+  const x0 = cx - TILE_W * 0.5
+  const top = gTileTop + liftY
+  const bottom = gTileBottom + liftY
+  const faceH = gFaceH
+  const base = item.iconSize != null ? item.iconSize : theme.iconSize
+
+  // 底唇 + 斜面（磁贴整体外轮廓）
+  const outerFill = theme.isDefault ? (active ? '#f6f1ea' : '#f5ece3') : (active ? lerpColor(theme.barColorFrom, '#000000', 0.03) : lerpColor(theme.barColorFrom, '#000000', 0.07))
+  roundRectPath(ctx, x0, top, TILE_W, bottom - top, TILE_R)
+  ctx.fillStyle = outerFill
+  ctx.fill()
+
+  // 底斜面：正面下方一条平直的暗色薄边（预期观感为平直斜边，不是圆角条）
+  const bevel = theme.isDefault ? (active ? '#7d6e4f' : '#7e725c') : lerpColor(theme.activeColor, '#000000', active ? 0.55 : 0.62)
+  ctx.fillStyle = bevel
+  ctx.fillRect(x0 + 1.0, top + faceH - 1.5, TILE_W - 2.0, 7.5)
+
+  // 正面（金面渐变定义在局部坐标，缓存后 translate(0,top) 复用）
+  if (active) {
+    ctx.save()
+    ctx.translate(0.0, top)
+    roundRectPath(ctx, x0, 0.0, TILE_W, faceH, TILE_R)
+    ctx.fillStyle = goldGradient(ctx, theme)
+    ctx.fill()
+    ctx.restore()
+  } else {
+    roundRectPath(ctx, x0, top, TILE_W, faceH, TILE_R)
+    const idleFace = theme.isDefault ? '#f3f0e9' : lerpColor(theme.barColorFrom, '#000000', 0.06)
+    ctx.fillStyle = idleFace
+    ctx.fill()
+    // 底部略暗的薄带（替代整块竖向渐变）
+    roundRectPath(ctx, x0 + 2.0, top + faceH - 16.0, TILE_W - 4.0, 14.0, 7.0)
+    ctx.fillStyle = 'rgba(214,210,199,0.55)'
+    ctx.fill()
+    roundRectPath(ctx, x0 + 5.0, top + 1.5, TILE_W - 10.0, 8.0, 4.0)
+    ctx.fillStyle = 'rgba(255,255,255,0.7)'
+    ctx.fill()
+  }
+
+  // 顶部高光细线 + 底部亮线（位于圆角内，无需 clip）
+  ctx.beginPath()
+  ctx.moveTo(x0 + 12.0, top + 2.0)
+  ctx.lineTo(x0 + TILE_W - 12.0, top + 2.0)
+  ctx.lineCap = 'round'
+  ctx.lineWidth = 1.6
+  ctx.strokeStyle = active ? 'rgba(255,255,255,0.42)' : 'rgba(255,255,255,0.85)'
+  ctx.stroke()
+  ctx.beginPath()
+  ctx.moveTo(x0 + 10.0, top + faceH - 2.0)
+  ctx.lineTo(x0 + TILE_W - 10.0, top + faceH - 2.0)
+  ctx.lineWidth = 1.4
+  ctx.strokeStyle = active ? 'rgba(254,232,173,0.95)' : 'rgba(160,150,132,0.35)'
+  ctx.stroke()
+
+  // 图标
+  const swBase = theme.iconStrokeWidth
+  const swSel = theme.isDefault ? STROKE_SEL : theme.iconStrokeWidth * (STROKE_SEL / STROKE_BASE)
+  const iconColor = item.color != null ? item.color : (theme.isDefault ? COLOR_ICON : theme.inactiveColor)
+  const selIconColor = item.activeColor != null ? item.activeColor : (theme.isDefault ? COLOR_ICON_SEL : lerpColor(theme.activeColor, '#000000', 0.72))
+  if (active) {
+    drawNavIcon(ctx, icon, cx, gIconCYSel + liftY, navIconNaturalSize(icon, base * 1.13), selIconColor, swSel)
+    ctx.font = labelFont(theme)
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    const labelColor = item.labelColor != null ? item.labelColor : (theme.isDefault ? COLOR_LABEL_SEL : theme.labelActiveColor)
+    ctx.fillStyle = labelColor
+    ctx.fillText(label, cx, gLabelCY + liftY)
+  } else {
+    drawNavIcon(ctx, icon, cx, gIconCY + liftY, navIconNaturalSize(icon, base), iconColor, swBase)
+  }
+}
+
+/** 翻面中的磁贴：绕水平中轴压扁（scaleY=sy）+ 轻微水平收缩（scaleX=sx）+ 暗化遮罩 */
+function drawTileFlipping(ctx: CanvasRenderingContext2D, cx: number, active: boolean, item: MXNavItem, sy: number, sx: number, shade: number, theme: ResolvedTheme): void {
+  ctx.save()
+  ctx.translate(cx, gFlipAxisY)
+  ctx.scale(safeScale(sx, 0.02), safeScale(sy, 0.02))
+  ctx.translate(-cx, -gFlipAxisY)
+  drawTileFace(ctx, cx, active, item, 0.0, theme)
+  if (shade > 0.001) {
+    const x0 = cx - TILE_W * 0.5
+    roundRectPath(ctx, x0, gTileTop, TILE_W, gFaceH, TILE_R)
+    ctx.fillStyle = 'rgba(30,24,14,' + (Math.round(shade * 1000) / 1000) + ')'
+    ctx.fill()
+  }
+  ctx.restore()
+}
+
+export function drawFlip(ctx: CanvasRenderingContext2D, frame: MXNavFrame): void {
+  const items = frame.items
+  const count = items.length
+  if (count <= 0) return
+
+  const active = clamp(frame.activeIndex, 0, count - 1)
+  const prevRaw = clamp(frame.prevIndex, 0, count - 1)
+  const p = clamp01(frame.progress)
+  const rest = p >= 1.0 || prevRaw == active
+  const from = rest ? active : prevRaw
+  const to = active
+  const theme = frame.theme
+  beginFlipFrame(theme)
+  const px = theme.paddingX > 0 ? theme.paddingX : 0.0
+  const slots = paddedSlots(resolveSlots(SPEC_FLIP.slots, count), px)
+
+  const D = SPEC_FLIP.duration
+  const t = p * D
+
+  // 翻面角度 θ：0 → π（T_FLIP 内）；cosθ 从 1 → -1
+  let theta = 0.0
+  let switched = true
+  let sy = 1.0
+  let sx = 1.0
+  let shade = 0.0
+  let settle = 0.0
+  let liftNew = 0.0
+  if (!rest) {
+    if (t < T_FLIP) {
+      const u = t / T_FLIP
+      theta = Math.PI * u
+      const c = Math.cos(theta)
+      switched = c < 0.0
+      sy = Math.max(0.06, Math.abs(c))
+      sx = 1.0 - 0.04 * (1.0 - sy)
+      shade = 0.26 * (1.0 - sy)
+    } else {
+      const tb = t - T_FLIP
+      switched = true
+      settle = Math.exp(-tb / 65.0)
+      liftNew = 2.6 * Math.exp(-tb / 85.0)
+      sy = 1.0 + 0.03 * settle * Math.sin(Math.PI * clamp01(tb / 130.0))
+    }
+  }
+
+  // ---- 1. 底层：投影 + 外壳 + 托盘
+  drawShellShadow(ctx, theme)
+  drawShellAndTray(ctx, theme)
+
+  // ---- 2. 5 块磁贴
+  for (let i = 0; i < count; i++) {
+    const cx = slots[i]
+    const item = items[i]
+    if (rest) {
+      drawTileFace(ctx, cx, i == to, item, 0.0, theme)
+    } else if (i == from) {
+      // 旧选中：正面=金（active），翻过 90° 后变回白（inactive）
+      if (t < T_FLIP) {
+        drawTileFlipping(ctx, cx, !switched, item, sy, sx, shade, theme)
+      } else {
+        drawTileFace(ctx, cx, false, item, 0.0, theme)
+      }
+    } else if (i == to) {
+      // 新选中：正面=白（inactive），翻过 90° 后变金（active）
+      if (t < T_FLIP) {
+        drawTileFlipping(ctx, cx, switched, item, sy, sx, shade, theme)
+      } else {
+        drawTileFace(ctx, cx, true, item, -liftNew, theme)
+      }
+    } else {
+      drawTileFace(ctx, cx, false, item, 0.0, theme)
+    }
+  }
+}

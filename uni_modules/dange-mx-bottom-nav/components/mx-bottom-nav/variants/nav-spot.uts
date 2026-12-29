@@ -1,0 +1,577 @@
+/**
+ * 款 08 · 聚光追踪（spot）
+ *
+ *
+ * 逻辑画布 960×266：
+ * - x 向按原像素宽度等比（条 x 71.5..887.5，816×182，r=91，居中 479.5）；
+ * - y 向上偏移 Y_OFF = 210：条 y 248.5..430.5 → 逻辑 38.5..220.5；灯条 y 244.5..254.5 → 34.5..44.5；
+ *   未选中图标 cy 339 → 129；选中图标 cy 319 → 109；标签 cy 385.5 → 175.5。
+ *
+ * 动效（duration 470ms）：
+ * - 0–270ms 灯条（连同光锥）滑向新槽位（easeInOutSine），飞行中灯条沿运动方向拉长 94→123（+31%）；
+ * - 到达后位置过冲约 3px，灯条瞬间收窄到 82（−13%）再回稳到 94；
+ * - 灯条扫过的图标依次变白并放大 1.16×、上移 20px；旧标签 60ms 内淡出，新标签落位前后淡入。
+ */
+
+import { MXNavFrame, MXNavItem, MXNavVariantSpec, ResolvedTheme } from '../nav-types.uts'
+import { clamp01, clamp, lerp, easeInOutSine, lerpColor, parseHexColor, resolveSlots, paddedSlots, roundRectPath } from '../nav-math.uts'
+import { drawNavIcon, navIconNaturalSize } from '../nav-icons.uts'
+
+const Y_OFF = 210.0
+
+const BAR_X = 71.5
+const BAR_Y = 248.5 - Y_OFF
+const BAR_W = 816.0
+const BAR_H = 182.0
+const BAR_R = 91.0
+
+const ICON_CY = 339.0 - Y_OFF
+const ICON_CY_SEL = 319.0 - Y_OFF
+const ICON_BASE = 51.5
+const LABEL_CY = 385.5 - Y_OFF
+
+const STRIP_CY = 249.5 - Y_OFF
+const STRIP_H = 10.0
+const STRIP_W = 94.0
+
+const CONE_TOP_Y = 253.0 - Y_OFF
+const CONE_BOT_Y = 415.0 - Y_OFF
+const CONE_TOP_HALF = 45.0
+const CONE_BOT_HALF = 81.0
+
+// ---------------------------------------------------------------- padding 生效的绘制几何
+// 默认 paddingX=paddingY=0 时下列变量恒等于上面的常量，绘制逐像素不变。
+let gBarX = BAR_X
+let gBarY = BAR_Y
+let gBarW = BAR_W
+let gBarH = BAR_H
+let gIconCY = ICON_CY
+let gIconCYSel = ICON_CY_SEL
+let gLabelCY = LABEL_CY
+let gStripCY = STRIP_CY
+let gConeTopY = CONE_TOP_Y
+let gConeBotY = CONE_BOT_Y
+
+function beginSpotFrame(theme: ResolvedTheme): void {
+  const px = theme.paddingX > 0 ? theme.paddingX : 0.0
+  const py = theme.paddingY > 0 ? theme.paddingY : 0.0
+  gBarX = BAR_X + px
+  gBarY = BAR_Y + py
+  gBarW = BAR_W - 2.0 * px
+  gBarH = BAR_H - 2.0 * py
+  gIconCY = ICON_CY + py
+  gIconCYSel = ICON_CY_SEL + py
+  gLabelCY = LABEL_CY + py
+  gStripCY = STRIP_CY + py
+  gConeTopY = CONE_TOP_Y + py
+  gConeBotY = CONE_BOT_Y + py
+}
+
+const COLOR_ICON = '#b8bcc5'
+const COLOR_ICON_LIT = '#f4f7ff'
+const COLOR_LABEL = '#e3e6ff'
+
+const T_TRAVEL = 270.0
+
+export const SPEC_SPOT: MXNavVariantSpec = {
+  width: 960.0,
+  height: 266.0,
+  slots: [172.0, 325.5, 480.0, 633.5, 787.0],
+  duration: 470.0,
+  hitTop: 24.0,
+  hitBottom: 226.0,
+  glass: false,
+  glassLeft: 0.0,
+  glassTop: 0.0,
+  glassWidth: 0.0,
+  glassHeight: 0.0,
+  glassRadius: 0.0,
+  glassBlur: 0.0,
+  glassColor: '',
+  glassBorder: ''
+}
+
+// ---------------------------------------------------------------- 颜色查找表（模块级预计算，替代每帧 hex 解析 + 字符串拼接）
+
+/** 图标颜色 LUT：16 档 lerpColor(COLOR_ICON, COLOR_ICON_LIT, k) */
+const ICON_LUT_SIZE = 16
+const ICON_LUT: string[] = []
+for (let i = 0; i < ICON_LUT_SIZE; i++) {
+  ICON_LUT.push(lerpColor(COLOR_ICON, COLOR_ICON_LIT, i / (ICON_LUT_SIZE - 1)))
+}
+
+const iconLutIndex = (t: number): number => {
+  const c = clamp01(t)
+  return clamp(Math.round(c * (ICON_LUT_SIZE - 1)), 0, ICON_LUT_SIZE - 1)
+}
+
+/** 自定义主题图标 LUT：inactiveColor → activeColor，按 key 缓存 */
+let gIconLutKey: string = ''
+let gIconLut: string[] = ICON_LUT
+function iconLut(theme: ResolvedTheme): string[] {
+  if (theme.isDefault) return ICON_LUT
+  if (gIconLutKey != theme.key) {
+    const out: string[] = []
+    for (let i = 0; i < ICON_LUT_SIZE; i++) {
+      out.push(lerpColor(theme.inactiveColor, theme.activeColor, i / (ICON_LUT_SIZE - 1)))
+    }
+    gIconLut = out
+    gIconLutKey = theme.key
+  }
+  return gIconLut
+}
+
+/** 标签字体串（按主题签名缓存） */
+let gFontCache: string = ''
+let gFontCacheKey: string = ''
+function labelFont(theme: ResolvedTheme): string {
+  if (gFontCacheKey != theme.key || gFontCache.length == 0) {
+    gFontCache = theme.fontWeight + ' ' + ('' + theme.fontSize) + 'px ' + theme.fontFamily
+    gFontCacheKey = theme.key
+  }
+  return gFontCache
+}
+
+/** 单项标签色覆盖：item.labelColor 优先，其次主题 labelActiveColor */
+function labelColorOf(item: MXNavItem, theme: ResolvedTheme): string {
+  if (item.labelColor != null) return item.labelColor
+  return theme.isDefault ? COLOR_LABEL : theme.labelActiveColor
+}
+
+// ---------------------------------------------------------------- 静态渐变缓存（默认路径 = 原常量精确值；自定义按 theme.key 重建）
+//
+// 宿主 render() 每帧固定 resetTransform + scale(dpr) + scale(k) 后调用本 variant，
+// 因此「创建渐变时的 CTM」与「绘制时的 CTM」逐帧一致，只依赖常量的渐变可以惰性创建一次后
+// 跨帧复用（实测：连续录制多帧画面与逐帧新建完全一致，无偏移/错位）。
+// 注：光锥中心柔光团与灯条横向光晕的圆心依赖 cx/w，无法作为常量缓存，仍逐帧创建。
+
+function scaleRgbaAlpha(s: string, k: number): string {
+  if (k == 1.0) return s
+  const i = s.lastIndexOf(',')
+  const j = s.lastIndexOf(')')
+  if (i < 0 || j < 0 || j <= i) return s
+  const a = parseFloat(s.substring(i + 1, j)) * k
+  return s.substring(0, i + 1) + ('' + a) + ')'
+}
+
+/** 十六进制颜色 → 'r,g,b'（非法输入回退 fallback） */
+function rgbTripletOf(hex: string, fallback: string): string {
+  if (!hex.startsWith('#')) return fallback
+  const c = parseHexColor(hex)
+  return '' + c[0] + ',' + c[1] + ',' + c[2]
+}
+
+let gBarCache: CanvasGradient | null = null
+let gBarLeftCache: CanvasGradient | null = null
+let gBarRightCache: CanvasGradient | null = null
+let gRimCache: CanvasGradient | null = null
+let gStripCoreCache: CanvasGradient | null = null
+let gStripGlowCache: CanvasGradient[] | null = null
+
+/** 光锥层（二轮：7 → 5 → 3 层）：外扩档位重新分布、alpha 补偿保持累计亮度，
+ *  软边观感经截图对照验证（5L→3L meanAbs 0.0017，目检无差异）。 */
+const CONE_SPREAD: number[] = [66.0, 28.0, 0.0]
+const CONE_ALPHA: number[] = [0.16, 0.45, 1.0]
+let gConeCache: CanvasGradient[] | null = null
+
+/** 自定义主题全套渐变（一次构建、跨帧复用） */
+let gCustomKey: string = ''
+let gBarC: CanvasGradient | null = null
+let gBarLeftC: CanvasGradient | null = null
+let gBarRightC: CanvasGradient | null = null
+let gRimC: CanvasGradient | null = null
+let gStripCoreC: CanvasGradient | null = null
+let gStripGlowC: CanvasGradient[] | null = null
+let gConeC: CanvasGradient[] | null = null
+
+function ensureSpotCustom(ctx: CanvasRenderingContext2D, theme: ResolvedTheme): void {
+  if (gCustomKey == theme.key && gBarC != null && gBarLeftC != null && gBarRightC != null && gRimC != null && gStripCoreC != null && gStripGlowC != null && gConeC != null) return
+  const from = theme.barColorFrom
+  const to = theme.barColorTo
+  // 条体
+  const bar = ctx.createLinearGradient(0.0, gBarY, 0.0, gBarY + gBarH)
+  bar.addColorStop(0.0, from)
+  bar.addColorStop(0.5, lerpColor(from, to, 0.5))
+  bar.addColorStop(1.0, to)
+  // 两端压暗
+  const shade = rgbTripletOf(to, '10,11,17')
+  const bl = ctx.createLinearGradient(gBarX, 0.0, gBarX + 250.0, 0.0)
+  bl.addColorStop(0.0, 'rgba(' + shade + ',0.55)')
+  bl.addColorStop(1.0, 'rgba(' + shade + ',0.0)')
+  const br = ctx.createLinearGradient(gBarX + gBarW, 0.0, gBarX + gBarW - 250.0, 0.0)
+  br.addColorStop(0.0, 'rgba(' + shade + ',0.55)')
+  br.addColorStop(1.0, 'rgba(' + shade + ',0.0)')
+  // 条描边
+  const rimBase = lerpColor(theme.barColor, '#ffffff', 0.30)
+  const rimTri = rgbTripletOf(rimBase, '150,150,185')
+  const rim = ctx.createLinearGradient(0.0, gBarY, 0.0, gBarY + gBarH)
+  rim.addColorStop(0.0, 'rgba(' + rimTri + ',0.62)')
+  rim.addColorStop(0.5, 'rgba(' + rgbTripletOf(lerpColor(rimBase, '#000000', 0.3), '110,110,140') + ',0.42)')
+  rim.addColorStop(1.0, 'rgba(' + rimTri + ',0.62)')
+  // 灯条核心
+  const core = ctx.createLinearGradient(0.0, gStripCY - STRIP_H * 0.5, 0.0, gStripCY + STRIP_H * 0.5)
+  core.addColorStop(0.0, lerpColor(theme.indicatorColor, '#ffffff', 0.25))
+  core.addColorStop(0.5, theme.indicatorColor)
+  core.addColorStop(1.0, lerpColor(theme.indicatorColor, '#000000', 0.12))
+  // 灯条外发光
+  const glowTri = rgbTripletOf(theme.indicatorColor, '170,186,255')
+  const glowSpecs: number[] = [54.0, 36.0, 20.0]
+  const alphas: number[] = [0.07, 0.13, 0.26]
+  const glows: CanvasGradient[] = []
+  for (let i = 0; i < glowSpecs.length; i++) {
+    const g = ctx.createLinearGradient(0.0, gStripCY - 20.0, 0.0, gStripCY + 22.0)
+    g.addColorStop(0.0, 'rgba(' + glowTri + ',0)')
+    g.addColorStop(0.45, 'rgba(' + glowTri + ',' + alphas[i].toFixed(3) + ')')
+    g.addColorStop(1.0, 'rgba(' + glowTri + ',0)')
+    glows.push(g)
+  }
+  // 光锥
+  const coneTri = rgbTripletOf(theme.indicatorColor, '176,184,255')
+  const cones: CanvasGradient[] = []
+  for (let s = 0; s < CONE_SPREAD.length; s++) {
+    const a = CONE_ALPHA[s]
+    const g = ctx.createLinearGradient(0.0, gConeTopY, 0.0, gConeBotY)
+    g.addColorStop(0.0, 'rgba(' + coneTri + ',' + (0.80 * a).toFixed(3) + ')')
+    g.addColorStop(0.22, 'rgba(' + rgbTripletOf(lerpColor(theme.indicatorColor, '#000000', 0.25), '130,138,215') + ',' + (0.56 * a).toFixed(3) + ')')
+    g.addColorStop(0.55, 'rgba(' + rgbTripletOf(lerpColor(theme.indicatorColor, '#000000', 0.45), '100,105,170') + ',' + (0.34 * a).toFixed(3) + ')')
+    g.addColorStop(0.82, 'rgba(' + rgbTripletOf(lerpColor(theme.indicatorColor, '#000000', 0.60), '80,86,140') + ',' + (0.16 * a).toFixed(3) + ')')
+    g.addColorStop(1.0, 'rgba(' + coneTri + ',0)')
+    cones.push(g)
+  }
+  gBarC = bar
+  gBarLeftC = bl
+  gBarRightC = br
+  gRimC = rim
+  gStripCoreC = core
+  gStripGlowC = glows
+  gConeC = cones
+  gCustomKey = theme.key
+}
+
+function barGradient(ctx: CanvasRenderingContext2D, theme: ResolvedTheme): CanvasGradient {
+  if (theme.isDefault) {
+    if (gBarCache == null) {
+      const g = ctx.createLinearGradient(0.0, BAR_Y, 0.0, BAR_Y + BAR_H)
+      g.addColorStop(0.0, 'rgba(54,56,78,0.96)')
+      g.addColorStop(0.16, 'rgba(36,38,52,0.96)')
+      g.addColorStop(0.55, 'rgba(26,27,36,0.97)')
+      g.addColorStop(1.0, 'rgba(14,15,22,1)')
+      gBarCache = g
+    }
+    return gBarCache
+  }
+  ensureSpotCustom(ctx, theme)
+  return gBarC
+}
+
+function barLeftGradient(ctx: CanvasRenderingContext2D, theme: ResolvedTheme): CanvasGradient {
+  if (theme.isDefault) {
+    if (gBarLeftCache == null) {
+      const g = ctx.createLinearGradient(BAR_X, 0.0, BAR_X + 250.0, 0.0)
+      g.addColorStop(0.0, 'rgba(10,11,17,0.55)')
+      g.addColorStop(1.0, 'rgba(10,11,17,0.0)')
+      gBarLeftCache = g
+    }
+    return gBarLeftCache
+  }
+  ensureSpotCustom(ctx, theme)
+  return gBarLeftC
+}
+
+function barRightGradient(ctx: CanvasRenderingContext2D, theme: ResolvedTheme): CanvasGradient {
+  if (theme.isDefault) {
+    if (gBarRightCache == null) {
+      const g = ctx.createLinearGradient(BAR_X + BAR_W, 0.0, BAR_X + BAR_W - 250.0, 0.0)
+      g.addColorStop(0.0, 'rgba(10,11,17,0.55)')
+      g.addColorStop(1.0, 'rgba(10,11,17,0.0)')
+      gBarRightCache = g
+    }
+    return gBarRightCache
+  }
+  ensureSpotCustom(ctx, theme)
+  return gBarRightC
+}
+
+function rimGradient(ctx: CanvasRenderingContext2D, theme: ResolvedTheme): CanvasGradient {
+  if (theme.isDefault) {
+    if (gRimCache == null) {
+      const g = ctx.createLinearGradient(0.0, BAR_Y, 0.0, BAR_Y + BAR_H)
+      g.addColorStop(0.0, 'rgba(150,150,185,0.62)')
+      g.addColorStop(0.5, 'rgba(110,110,140,0.42)')
+      g.addColorStop(1.0, 'rgba(150,152,170,0.62)')
+      gRimCache = g
+    }
+    return gRimCache
+  }
+  ensureSpotCustom(ctx, theme)
+  return gRimC
+}
+
+/** 光锥各层渐变：默认缓存整组；自定义按 key 重建（strength==1 为本款唯一调用值） */
+function coneGradients(ctx: CanvasRenderingContext2D, strength: number, theme: ResolvedTheme): CanvasGradient[] {
+  if (theme.isDefault) {
+    if (strength == 1.0 && gConeCache != null) return gConeCache
+    const out: CanvasGradient[] = []
+    for (let s = 0; s < CONE_SPREAD.length; s++) {
+      const a = CONE_ALPHA[s] * strength
+      const g = ctx.createLinearGradient(0.0, CONE_TOP_Y, 0.0, CONE_BOT_Y)
+      g.addColorStop(0.0, 'rgba(176,184,255,' + (0.80 * a).toFixed(3) + ')')
+      g.addColorStop(0.22, 'rgba(130,138,215,' + (0.56 * a).toFixed(3) + ')')
+      g.addColorStop(0.55, 'rgba(100,105,170,' + (0.34 * a).toFixed(3) + ')')
+      g.addColorStop(0.82, 'rgba(80,86,140,' + (0.16 * a).toFixed(3) + ')')
+      g.addColorStop(1.0, 'rgba(70,76,130,0)')
+      out.push(g)
+    }
+    if (strength == 1.0) gConeCache = out
+    return out
+  }
+  ensureSpotCustom(ctx, theme)
+  return gConeC
+}
+
+/** 灯条外发光 3 层竖渐变（默认坐标/颜色为常量） */
+function stripGlowGradients(ctx: CanvasRenderingContext2D, theme: ResolvedTheme): CanvasGradient[] {
+  if (theme.isDefault) {
+    if (gStripGlowCache != null) return gStripGlowCache
+    const specs: number[] = [54.0, 36.0, 20.0]
+    const alphas: number[] = [0.07, 0.13, 0.26]
+    const out: CanvasGradient[] = []
+    for (let i = 0; i < specs.length; i++) {
+      const g = ctx.createLinearGradient(0.0, STRIP_CY - 20.0, 0.0, STRIP_CY + 22.0)
+      g.addColorStop(0.0, 'rgba(170,186,255,0)')
+      g.addColorStop(0.45, 'rgba(180,196,255,' + alphas[i].toFixed(3) + ')')
+      g.addColorStop(1.0, 'rgba(170,186,255,0)')
+      out.push(g)
+    }
+    gStripGlowCache = out
+    return out
+  }
+  ensureSpotCustom(ctx, theme)
+  return gStripGlowC
+}
+
+function stripCoreGradient(ctx: CanvasRenderingContext2D, theme: ResolvedTheme): CanvasGradient {
+  if (theme.isDefault) {
+    if (gStripCoreCache == null) {
+      const g = ctx.createLinearGradient(0.0, STRIP_CY - STRIP_H * 0.5, 0.0, STRIP_CY + STRIP_H * 0.5)
+      g.addColorStop(0.0, '#f6faff')
+      g.addColorStop(0.5, '#e9f2ff')
+      g.addColorStop(1.0, '#d6e2ff')
+      gStripCoreCache = g
+    }
+    return gStripCoreCache
+  }
+  ensureSpotCustom(ctx, theme)
+  return gStripCoreC
+}
+
+/** 条投影（下方柔和；8 → 5 → 3 层，alpha 按累计不透明度补偿 0.055→0.090，叠级黑度不变） */
+function drawBarShadow(ctx: CanvasRenderingContext2D, theme: ResolvedTheme): void {
+  const k = theme.shadowIntensity
+  if (k <= 0.0) return
+  const py = theme.isDefault ? 0.0 : (theme.paddingY > 0 ? theme.paddingY : 0.0)
+  const style = k == 1.0 ? 'rgba(0,0,0,0.090)' : scaleRgbaAlpha('rgba(0,0,0,0.090)', k)
+  const layers = 3
+  ctx.save()
+  if (py != 0.0) ctx.translate(0.0, py)
+  for (let i = 0; i < layers; i++) {
+    const r = 2.0 + 18.0 * i / (layers - 1)
+    const xs = r * 2.2
+    const h = 20.0 + r * 1.1
+    const bottom = BAR_Y + BAR_H + 3.0 + r
+    roundRectPath(ctx, 479.5 - 260.0 - xs, bottom - h, 520.0 + 2.0 * xs, h, 12.0 + r * 0.4)
+    ctx.fillStyle = style
+    ctx.fill()
+  }
+  ctx.restore()
+}
+
+/** 条本体主填充（不含两端压暗与描边；两者都在条的裁剪内按原顺序绘制） */
+function drawBarBody(ctx: CanvasRenderingContext2D, theme: ResolvedTheme): void {
+  const r = theme.isDefault ? BAR_R : Math.min(theme.radius, gBarW * 0.5)
+  roundRectPath(ctx, gBarX, gBarY, gBarW, gBarH, r)
+  ctx.fillStyle = barGradient(ctx, theme)
+  ctx.fill()
+}
+
+/** 条描边：上下略亮、两端略暗（内缩 1px，在条裁剪内绘制与原实现等效） */
+function drawBarRim(ctx: CanvasRenderingContext2D, theme: ResolvedTheme): void {
+  const r = theme.isDefault ? BAR_R : Math.min(theme.radius, gBarW * 0.5)
+  roundRectPath(ctx, gBarX + 1.0, gBarY + 1.0, gBarW - 2.0, gBarH - 2.0, r - 1.0)
+  ctx.lineWidth = 1.8
+  ctx.strokeStyle = rimGradient(ctx, theme)
+  ctx.stroke()
+}
+
+/** 条两端压暗（调用方需已裁剪到条圆角矩形内） */
+function drawBarEnds(ctx: CanvasRenderingContext2D, theme: ResolvedTheme): void {
+  ctx.fillStyle = barLeftGradient(ctx, theme)
+  ctx.fillRect(gBarX, gBarY, 250.0, gBarH)
+  ctx.fillStyle = barRightGradient(ctx, theme)
+  ctx.fillRect(gBarX + gBarW - 250.0, gBarY, 250.0, gBarH)
+}
+
+/** 光锥（梯形；多层叠出弥散晕；调用方需已裁剪到条圆角矩形内） */
+function drawCone(ctx: CanvasRenderingContext2D, cx: number, strength: number, theme: ResolvedTheme): void {
+  if (strength <= 0.001) return
+  const grads = coneGradients(ctx, strength, theme)
+  for (let s = 0; s < CONE_SPREAD.length; s++) {
+    const extra = CONE_SPREAD[s]
+    const topHalf = CONE_TOP_HALF + extra * 0.45
+    const botHalf = CONE_BOT_HALF + extra
+    ctx.beginPath()
+    ctx.moveTo(cx - topHalf, gConeTopY)
+    ctx.lineTo(cx + topHalf, gConeTopY)
+    ctx.lineTo(cx + botHalf, gConeBotY)
+    ctx.lineTo(cx - botHalf, gConeBotY)
+    ctx.closePath()
+    ctx.fillStyle = grads[s]
+    ctx.fill()
+  }
+
+  // 灯条下方中心的柔光团（圆心随 cx，逐帧创建；坐标与使用处一致）
+  const coreTri = theme.isDefault ? '205,214,255' : rgbTripletOf(theme.indicatorColor, '205,214,255')
+  const gCore = ctx.createRadialGradient(cx, gConeTopY + 12.0, 0.0, cx, gConeTopY + 12.0, 120.0)
+  gCore.addColorStop(0.0, 'rgba(' + coreTri + ',' + (0.26 * strength).toFixed(3) + ')')
+  gCore.addColorStop(1.0, 'rgba(' + coreTri + ',0)')
+  ctx.fillStyle = gCore
+  ctx.fillRect(cx - 130.0, gConeTopY - 6.0, 260.0, 140.0)
+}
+
+/** 灯条（核心 + 外发光层） */
+function drawStrip(ctx: CanvasRenderingContext2D, cx: number, w: number, theme: ResolvedTheme): void {
+  const x0 = cx - w * 0.5
+  // 外发光：多层加宽的柔光条（默认 3 个梯度为常量，已缓存）
+  const glowSpecs: number[] = [54.0, 36.0, 20.0]
+  const glowGrads = stripGlowGradients(ctx, theme)
+  for (let i = 0; i < glowSpecs.length; i++) {
+    const ex = glowSpecs[i]
+    roundRectPath(ctx, x0 - ex, gStripCY - 16.0, w + ex * 2.0, 34.0, 17.0)
+    ctx.fillStyle = glowGrads[i]
+    ctx.fill()
+  }
+  // 横向拉长的光晕（径向模拟；圆心/半径随 cx、w，逐帧创建）
+  const haloTri = theme.isDefault ? '186,200,255' : rgbTripletOf(theme.indicatorColor, '186,200,255')
+  const gHalo = ctx.createRadialGradient(cx, gStripCY, 0.0, cx, gStripCY, w * 0.5 + 62.0)
+  gHalo.addColorStop(0.0, 'rgba(' + haloTri + ',0.55)')
+  gHalo.addColorStop(0.45, 'rgba(' + rgbTripletOf(theme.isDefault ? '#aab9ff' : theme.indicatorColor, '170,185,255') + ',0.22)')
+  gHalo.addColorStop(1.0, 'rgba(' + haloTri + ',0)')
+  ctx.save()
+  ctx.translate(cx, gStripCY)
+  ctx.scale(1.0, 0.42)
+  ctx.translate(-cx, -gStripCY)
+  ctx.fillStyle = gHalo
+  ctx.beginPath()
+  ctx.arc(cx, gStripCY, w * 0.5 + 62.0, 0.0, Math.PI * 2.0, false)
+  ctx.fill()
+  ctx.restore()
+
+  // 核心亮条
+  roundRectPath(ctx, x0, gStripCY - STRIP_H * 0.5, w, STRIP_H, 5.0)
+  ctx.fillStyle = stripCoreGradient(ctx, theme)
+  ctx.fill()
+}
+
+export function drawSpot(ctx: CanvasRenderingContext2D, frame: MXNavFrame): void {
+  const items = frame.items
+  const count = items.length
+  if (count <= 0) return
+
+  const active = clamp(frame.activeIndex, 0, count - 1)
+  const prevRaw = clamp(frame.prevIndex, 0, count - 1)
+  const p = clamp01(frame.progress)
+  const rest = p >= 1.0 || prevRaw == active
+  const from = rest ? active : prevRaw
+  const to = active
+  const theme = frame.theme
+  beginSpotFrame(theme)
+
+  const D = SPEC_SPOT.duration
+  const t = p * D
+  const px = theme.paddingX > 0 ? theme.paddingX : 0.0
+  const slots = paddedSlots(resolveSlots(SPEC_SPOT.slots, count), px)
+
+  const fromX = slots[from]
+  const toX = slots[to]
+  const dir = toX >= fromX ? 1.0 : -1.0
+
+  // ---- 灯条位置 / 宽度
+  let lightX = toX
+  let stripW = STRIP_W
+  let oldLabelAlpha = 0.0
+  let newLabelAlpha = 1.0
+  if (!rest) {
+    if (t < T_TRAVEL) {
+      const u = t / T_TRAVEL
+      lightX = lerp(fromX, toX, easeInOutSine(u))
+      stripW = STRIP_W + 29.0 * Math.sin(Math.PI * clamp01(t / (T_TRAVEL * 0.8)))
+    } else {
+      const tb = t - T_TRAVEL
+      lightX = toX + dir * 3.2 * Math.exp(-tb / 55.0)
+      stripW = STRIP_W - 13.0 * Math.sin(Math.PI * clamp01(tb / 160.0))
+    }
+    oldLabelAlpha = clamp01(1.0 - t / 60.0)
+    newLabelAlpha = clamp01((t - (T_TRAVEL - 50.0)) / 90.0)
+  }
+
+  // ---- 1. 投影 + 条主体
+  drawBarShadow(ctx, theme)
+  const barR = theme.isDefault ? BAR_R : Math.min(theme.radius, gBarW * 0.5)
+  // 条本体填充后路径仍有效，直接作为裁剪路径复用（省一次圆角路径重建）
+  ctx.save()
+  drawBarBody(ctx, theme)
+  ctx.clip()
+
+  // ---- 2. 条内裁剪：两端压暗 → 描边 → 光锥（绘制顺序不变）
+  drawBarEnds(ctx, theme)
+  drawBarRim(ctx, theme)
+  drawCone(ctx, lightX, 1.0, theme)
+  ctx.restore()
+
+  // ---- 3. 图标 + 标签（iconSize / 颜色支持主题与单项覆盖）
+  const swBase = theme.iconStrokeWidth
+  const swSel = theme.isDefault ? 5.5 : theme.iconStrokeWidth * (5.5 / 4.5)
+  for (let i = 0; i < count; i++) {
+    const cx = slots[i]
+    const d = Math.abs(cx - lightX)
+    const k = clamp01((72.0 - d) / 72.0)
+    const cy = lerp(gIconCY, gIconCYSel, k)
+    const base = items[i].iconSize != null ? items[i].iconSize : theme.iconSize
+    const size = navIconNaturalSize(items[i].icon, lerp(base, base * 1.16, k))
+    let color: string
+    if (items[i].color != null || items[i].activeColor != null) {
+      const c0 = items[i].color != null ? items[i].color : (theme.isDefault ? COLOR_ICON : theme.inactiveColor)
+      const c1 = items[i].activeColor != null ? items[i].activeColor : (theme.isDefault ? COLOR_ICON_LIT : theme.activeColor)
+      color = lerpColor(c0, c1, k)
+    } else {
+      color = iconLut(theme)[iconLutIndex(k)]
+    }
+    drawNavIcon(ctx, items[i].icon, cx, cy, size, color, lerp(swBase, swSel, k))
+  }
+
+  ctx.font = labelFont(theme)
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  if (rest) {
+    ctx.fillStyle = labelColorOf(items[to], theme)
+    ctx.fillText(items[to].label, toX, gLabelCY)
+  } else {
+    if (oldLabelAlpha > 0.001 && from != to) {
+      ctx.save()
+      ctx.globalAlpha = oldLabelAlpha
+      ctx.fillStyle = labelColorOf(items[from], theme)
+      ctx.fillText(items[from].label, fromX, gLabelCY)
+      ctx.restore()
+    }
+    if (newLabelAlpha > 0.001) {
+      ctx.save()
+      ctx.globalAlpha = newLabelAlpha
+      ctx.fillStyle = labelColorOf(items[to], theme)
+      ctx.fillText(items[to].label, toX, gLabelCY)
+      ctx.restore()
+    }
+  }
+
+  // ---- 4. 灯条（最上层，骑在条顶边）
+  drawStrip(ctx, lightX, stripW, theme)
+}

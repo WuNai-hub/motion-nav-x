@@ -1,0 +1,739 @@
+<template>
+  <view class="page">
+    <!-- 顶栏：标题随当前 tab 变化 -->
+    <view class="topbar" :style="topbarStyle">
+      <text class="topbar-title">{{ activeLabel }}</text>
+      <text class="topbar-sub">{{ subLine }}</text>
+    </view>
+
+    <!-- 内容区：按 activeKey 切换 5 个面板（各自结构/配色不同，切换有 180ms 淡入位移） -->
+    <view class="content">
+      <view v-if="activeKey == 'home'" class="panel anim" style="background-color: #f5f7fb;">
+        <scroll-view class="panel-scroll">
+          <view class="hero">
+            <view class="hero-badge">
+              <text class="hero-badge-text">首页</text>
+            </view>
+            <text class="hero-title">早上好，演示用户</text>
+            <text class="hero-sub">今天也是效率满满的一天 · 5 件待办</text>
+          </view>
+          <view v-for="(row, i) in homeRows" :key="row.title" class="row" :class="i == 0 ? 'row-first' : ''">
+            <view class="row-icon" :style="{ backgroundColor: row.color }">
+              <text class="row-icon-text">{{ row.tag }}</text>
+            </view>
+            <view class="row-main">
+              <text class="row-title">{{ row.title }}</text>
+              <text class="row-sub">{{ row.sub }}</text>
+            </view>
+            <text class="row-arrow">›</text>
+          </view>
+          <view class="panel-tail"></view>
+        </scroll-view>
+      </view>
+
+      <view v-else-if="activeKey == 'discover'" class="panel anim" style="background-color: #eef3ff;">
+        <scroll-view class="panel-scroll">
+          <view class="section-head">
+            <text class="section-title">发现</text>
+            <text class="section-sub">6 个兴趣分类 · 每日更新</text>
+          </view>
+          <view class="grid">
+            <view v-for="cell in discoverCells" :key="cell.name" class="cell" :style="{ backgroundColor: cell.color }">
+              <text class="cell-name">{{ cell.name }}</text>
+              <text class="cell-count">{{ cell.count }} 篇</text>
+            </view>
+          </view>
+          <view class="panel-tail"></view>
+        </scroll-view>
+      </view>
+
+      <view v-else-if="activeKey == 'message'" class="panel anim" style="background-color: #f1faf4;">
+        <scroll-view class="panel-scroll">
+          <view class="section-head">
+            <text class="section-title">消息</text>
+            <text class="section-sub">5 个会话 · 1 个未读</text>
+          </view>
+          <view v-for="(chat, i) in chats" :key="chat.name" class="chat" :class="i == 0 ? 'chat-first' : ''">
+            <view class="avatar" :style="{ backgroundColor: chat.color }">
+              <text class="avatar-text">{{ chat.name.substring(0, 1) }}</text>
+            </view>
+            <view class="chat-main">
+              <view class="chat-top">
+                <text class="chat-name">{{ chat.name }}</text>
+                <text class="chat-time">{{ chat.time }}</text>
+              </view>
+              <text class="chat-msg">{{ chat.msg }}</text>
+            </view>
+            <view v-if="chat.unread > 0" class="badge">
+              <text class="badge-text">{{ chat.unread }}</text>
+            </view>
+          </view>
+          <view class="panel-tail"></view>
+        </scroll-view>
+      </view>
+
+      <view v-else-if="activeKey == 'bookmark'" class="panel anim" style="background-color: #fff8ec;">
+        <view class="empty">
+          <view class="empty-circle">
+            <text class="empty-icon">☆</text>
+          </view>
+          <text class="empty-title">暂无收藏</text>
+          <text class="empty-sub">在发现页点击 ☆ 收藏喜欢的内容</text>
+          <view class="empty-btn">
+            <text class="empty-btn-text">去看看</text>
+          </view>
+        </view>
+      </view>
+
+      <view v-else class="panel anim" style="background-color: #f5f1fb;">
+        <scroll-view class="panel-scroll">
+          <view class="profile">
+            <view class="profile-avatar">
+              <text class="profile-avatar-text">我</text>
+            </view>
+            <view class="profile-info">
+              <text class="profile-name">演示用户</text>
+              <text class="profile-id">ID 88888888 · 北京</text>
+            </view>
+          </view>
+          <view class="stats">
+            <view class="stat">
+              <text class="stat-num">128</text>
+              <text class="stat-label">关注</text>
+            </view>
+            <view class="stat">
+              <text class="stat-num">3.2k</text>
+              <text class="stat-label">粉丝</text>
+            </view>
+            <view class="stat">
+              <text class="stat-num">96</text>
+              <text class="stat-label">获赞</text>
+            </view>
+          </view>
+          <view v-for="(m, i) in profileMenus" :key="m.title" class="menu" :class="i == 0 ? 'menu-first' : ''">
+            <text class="menu-title">{{ m.title }}</text>
+            <text class="menu-arrow">›</text>
+          </view>
+          <view class="panel-tail"></view>
+        </scroll-view>
+      </view>
+    </view>
+
+    <!-- 底部导航：高度自适应；motion=false，仅用户点击时切换 -->
+    <view class="nav-holder" :style="navHolderStyle">
+      <mx-bottom-nav
+        :variant="variant"
+        v-model="activeKey"
+        :items="navItems"
+        :motion="false"
+        :theme="navTheme"
+        :preset="preset"
+        @change="onNavChange"
+      />
+    </view>
+  </view>
+</template>
+
+<script setup lang="uts">
+  /**
+   * Tabbar 切换演示页：底部导航 + 上方内容区联动。
+   *
+   * 页面参数（--pageQuery）：
+   * - variant=<id>：导航款型，默认 island（可选 expand/line/lens/flip/orbit/drawer/spot/split/ink）；
+   * - theme=<JSON>：组件主题覆盖（MXNavTheme 字段子集）；
+   * - preset=dark|brand：内置预设；
+   * - active=<key>：初始选中项（home/discover/message/bookmark/person）；
+   * - auto=<N>：调试用自动轮播周期 ms（无触摸注入平台验证切换链路，不传则不启动）。
+   */
+  import { MX_NAV_DEFAULT_ITEMS, MXNavItem, MXNavTheme } from '../../uni_modules/dange-mx-bottom-nav/components/mx-bottom-nav/nav-types.uts'
+  import MxBottomNav from '../../uni_modules/dange-mx-bottom-nav/components/mx-bottom-nav/mx-bottom-nav.uvue'
+
+  type HomeRow = { title: string; sub: string; color: string; tag: string }
+  type Cell = { name: string; count: string; color: string }
+  type Chat = { name: string; msg: string; time: string; color: string; unread: number }
+  type Menu = { title: string }
+
+  const homeRows: HomeRow[] = [
+    { title: '每日推荐', sub: '根据你的口味生成 · 12 首', color: '#3d7af1', tag: '荐' },
+    { title: '继续浏览', sub: '昨天看到一半的设计案例', color: '#22a06b', tag: '续' },
+    { title: '离线缓存', sub: '已下载 3 个专题', color: '#e08a2b', tag: '存' },
+    { title: '浏览历史', sub: '最近 7 天 · 48 条', color: '#8b5cf6', tag: '史' }
+  ]
+
+  const discoverCells: Cell[] = [
+    { name: '设计', count: '128', color: '#3d7af1' },
+    { name: '前端', count: '96', color: '#22a06b' },
+    { name: '动效', count: '64', color: '#e0574b' },
+    { name: 'AI', count: '212', color: '#8b5cf6' },
+    { name: '摄影', count: '57', color: '#e08a2b' },
+    { name: '生活', count: '83', color: '#0ea5b7' }
+  ]
+
+  const chats: Chat[] = [
+    { name: '设计同行群', msg: '今晚几点开始对稿？', time: '12:04', color: '#3d7af1', unread: 3 },
+    { name: '产品经理', msg: '新版原型已更新，记得看评论', time: '11:32', color: '#22a06b', unread: 0 },
+    { name: '快递通知', msg: '您的包裹已放到前台', time: '09:15', color: '#e08a2b', unread: 0 },
+    { name: '代码仓库', msg: '[CI] main 分支构建通过', time: '昨天', color: '#8b5cf6', unread: 0 },
+    { name: '系统消息', msg: '欢迎使用 Tabbar 切换演示', time: '周一', color: '#6b7280', unread: 0 }
+  ]
+
+  const profileMenus: Menu[] = [
+    { title: '账号与安全' },
+    { title: '通用设置' },
+    { title: '关于与反馈' }
+  ]
+
+  // 默认内置 5 项（home/discover/message/bookmark/person + 中文标签）
+  const navItems = ref<MXNavItem[]>(MX_NAV_DEFAULT_ITEMS)
+
+  const KNOWN_VARIANTS: string[] = ['expand', 'island', 'line', 'lens', 'flip', 'orbit', 'drawer', 'spot', 'split', 'ink']
+
+  const winInfo = uni.getWindowInfo()
+  const statusBarH = ref(winInfo.statusBarHeight > 0 ? winInfo.statusBarHeight : 0)
+  // 平板适配：手机（<600px）保持整宽底栏（逐像素零回归）；
+  // 平板（>=600px）把底栏收进最大 560 宽的居中容器，避免 744/800+ 全屏时
+  // 导航被拉得过高（island 实测 246–265px 高），与内容区比例失衡。
+  const TABLET_MIN_WIN_W = 600
+  const TABLET_NAV_MAX_W = 560
+  const winW = ref(winInfo.windowWidth > 0 ? winInfo.windowWidth : 0)
+  // Android 手势条 / iOS home indicator 会遮住窗口底部；平板档导航较高（185.5），
+  // 标签会落进遮挡区（折叠内屏等效 900×1100 实测标签被裁），需按安全区下沿抬底栏。
+  const insetB = ref(0)
+  const navHolderStyle = computed((): string => {
+    if (winW.value >= TABLET_MIN_WIN_W) {
+      const pad = insetB.value > 0 ? ' padding-bottom: ' + insetB.value + 'px;' : ''
+      return 'width: ' + (winW.value - 40 > TABLET_NAV_MAX_W ? TABLET_NAV_MAX_W : winW.value - 40) + 'px; align-self: center;' + pad
+    }
+    return 'width: 100%;'
+  })
+
+  const variant = ref('island')
+  const preset = ref('light')
+  const activeKey = ref('home')
+  const navTheme = ref<MXNavTheme | null>(null)
+  const lastChange = ref('尚未切换')
+
+  const labelOf = (key: string): string => {
+    const items = MX_NAV_DEFAULT_ITEMS
+    for (let i = 0; i < items.length; i++) {
+      if (items[i].key == key) return items[i].label
+    }
+    return key
+  }
+
+  const activeLabel = computed((): string => labelOf(activeKey.value))
+
+  const subLine = computed((): string => {
+    const themePart = navTheme.value != null ? ' · theme=自定义' : ''
+    const autoPart = autoPeriod.value > 0 ? ' · 自动轮播 ' + autoPeriod.value + 'ms' : ''
+    return 'variant=' + variant.value + ' · preset=' + preset.value + themePart + ' · ' + lastChange.value + autoPart
+  })
+
+  const topbarStyle = computed((): string => {
+    return 'padding-top: ' + (statusBarH.value + 10) + 'px;'
+  })
+
+  const onNavChange = (key: string, index: number): void => {
+    lastChange.value = '上次切换：' + labelOf(key) + ' #' + (index + 1)
+    console.log('[tabbar-demo] change key=' + key + ' index=' + index)
+  }
+
+  // ---- 调试自动轮播（opt-in）：?auto=<ms> 周期切换 tab，用于无触摸注入平台验证 ----
+  const autoPeriod = ref(0)
+  let autoTimer = 0
+
+  const stopAuto = (): void => {
+    if (autoTimer != 0) {
+      clearInterval(autoTimer)
+      autoTimer = 0
+    }
+  }
+
+  const cycleNext = (): void => {
+    const items = MX_NAV_DEFAULT_ITEMS
+    let idx = 0
+    for (let i = 0; i < items.length; i++) {
+      if (items[i].key == activeKey.value) idx = i
+    }
+    activeKey.value = items[(idx + 1) % items.length].key
+  }
+
+  const startAuto = (periodMs: number): void => {
+    stopAuto()
+    autoPeriod.value = periodMs
+    autoTimer = setInterval(() => {
+      cycleNext()
+    }, periodMs)
+  }
+
+  const initStatusLayout = (): void => {
+    const wi = uni.getWindowInfo()
+    if (wi.statusBarHeight > 0) statusBarH.value = wi.statusBarHeight
+    if (wi.windowWidth > 0) winW.value = wi.windowWidth
+    if (wi.safeAreaInsets.bottom > 0) insetB.value = wi.safeAreaInsets.bottom
+  }
+
+  // 运行期尺寸变化（折叠屏切换 / 旋转）：同步底栏容器宽度，组件再自行重排。
+  const onWinResize = (_opts: OnResizeOptions): void => {
+    initStatusLayout()
+  }
+  onResize(onWinResize)
+
+  onReady(() => {
+    initStatusLayout()
+  })
+
+  onLoad((options: OnLoadOptions) => {
+    const variantStr = options.getString('variant', '')
+    if (variantStr.length > 0 && KNOWN_VARIANTS.indexOf(variantStr) >= 0) {
+      variant.value = variantStr
+    }
+    const presetStr = options.getString('preset', '')
+    if (presetStr == 'dark' || presetStr == 'brand') {
+      preset.value = presetStr
+    }
+    const themeStr = options.getString('theme', '')
+    if (themeStr.length > 0) {
+      try {
+        const parsed: MXNavTheme = JSON.parse(themeStr)
+        navTheme.value = parsed
+      } catch (e) {
+        navTheme.value = null
+      }
+    }
+    const activeStr = options.getString('active', '')
+    if (activeStr.length > 0) {
+      const items = MX_NAV_DEFAULT_ITEMS
+      for (let i = 0; i < items.length; i++) {
+        if (items[i].key == activeStr) activeKey.value = activeStr
+      }
+    }
+    const autoStr = options.getString('auto', '')
+    if (autoStr.length > 0) {
+      const parsed = parseInt(autoStr)
+      if (parsed > 0) startAuto(parsed)
+    }
+    console.log('[tabbar-demo] onLoad variant=' + variant.value + ' preset=' + preset.value + ' active=' + activeKey.value + ' theme=' + themeStr)
+  })
+
+  onUnload(() => {
+    stopAuto()
+  })
+</script>
+
+<style>
+  .page {
+    flex: 1;
+    flex-direction: column;
+    background-color: #f4f5f7;
+  }
+
+  .topbar {
+    flex-direction: column;
+    padding-left: 20px;
+    padding-right: 20px;
+    padding-bottom: 10px;
+    background-color: #f4f5f7;
+  }
+
+  .topbar-title {
+    font-size: 24px;
+    font-weight: 700;
+    color: #17181d;
+  }
+
+  .topbar-sub {
+    font-size: 11px;
+    color: #7a7e8c;
+    margin-top: 4px;
+  }
+
+  .content {
+    flex: 1;
+    overflow: hidden;
+  }
+
+  /* 切换过渡：180ms 淡入 + 轻微上移（轻量，不引入重动画） */
+  @keyframes panel-in {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0px);
+    }
+  }
+
+  .anim {
+    animation: panel-in 180ms ease-out;
+  }
+
+  .panel {
+    flex: 1;
+    flex-direction: column;
+  }
+
+  .panel-scroll {
+    flex: 1;
+  }
+
+  .panel-tail {
+    height: 18px;
+  }
+
+  .hero {
+    margin: 4px 16px 14px 16px;
+    padding: 18px 16px;
+    border-radius: 18px;
+    background-color: #2f6bff;
+    flex-direction: column;
+  }
+
+  .hero-badge {
+    align-self: flex-start;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background-color: rgba(255, 255, 255, 0.22);
+  }
+
+  .hero-badge-text {
+    font-size: 11px;
+    color: #ffffff;
+    font-weight: 700;
+  }
+
+  .hero-title {
+    font-size: 20px;
+    font-weight: 700;
+    color: #ffffff;
+    margin-top: 12px;
+  }
+
+  .hero-sub {
+    font-size: 12px;
+    color: rgba(255, 255, 255, 0.78);
+    margin-top: 4px;
+  }
+
+  .row {
+    flex-direction: row;
+    align-items: center;
+    margin-left: 16px;
+    margin-right: 16px;
+    margin-bottom: 10px;
+    padding: 12px 14px;
+    border-radius: 14px;
+    background-color: #ffffff;
+  }
+
+  .row-first {
+    margin-top: 0px;
+  }
+
+  .row-icon {
+    width: 38px;
+    height: 38px;
+    border-radius: 12px;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .row-icon-text {
+    font-size: 15px;
+    font-weight: 700;
+    color: #ffffff;
+  }
+
+  .row-main {
+    flex: 1;
+    flex-direction: column;
+    margin-left: 12px;
+  }
+
+  .row-title {
+    font-size: 15px;
+    font-weight: 600;
+    color: #1d2029;
+  }
+
+  .row-sub {
+    font-size: 12px;
+    color: #8a8f9c;
+    margin-top: 2px;
+  }
+
+  .row-arrow {
+    font-size: 18px;
+    color: #b6bac6;
+  }
+
+  .section-head {
+    flex-direction: column;
+    padding: 14px 20px 12px 20px;
+  }
+
+  .section-title {
+    font-size: 19px;
+    font-weight: 700;
+    color: #1d2029;
+  }
+
+  .section-sub {
+    font-size: 12px;
+    color: #8a8f9c;
+    margin-top: 3px;
+  }
+
+  .grid {
+    flex-direction: row;
+    flex-wrap: wrap;
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  .cell {
+    width: 46%;
+    margin: 4px 2%;
+    padding: 18px 14px;
+    border-radius: 16px;
+    flex-direction: column;
+  }
+
+  .cell-name {
+    font-size: 16px;
+    font-weight: 700;
+    color: #ffffff;
+  }
+
+  .cell-count {
+    font-size: 11px;
+    color: rgba(255, 255, 255, 0.82);
+    margin-top: 4px;
+  }
+
+  .chat {
+    flex-direction: row;
+    align-items: center;
+    margin-left: 16px;
+    margin-right: 16px;
+    margin-bottom: 10px;
+    padding: 12px 14px;
+    border-radius: 14px;
+    background-color: #ffffff;
+  }
+
+  .chat-first {
+    margin-top: 0px;
+  }
+
+  .avatar {
+    width: 42px;
+    height: 42px;
+    border-radius: 21px;
+    background-color: #3d7af1;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .avatar-text {
+    font-size: 16px;
+    font-weight: 700;
+    color: #ffffff;
+  }
+
+  .chat-main {
+    flex: 1;
+    flex-direction: column;
+    margin-left: 12px;
+  }
+
+  .chat-top {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .chat-name {
+    font-size: 15px;
+    font-weight: 600;
+    color: #1d2029;
+    flex: 1;
+  }
+
+  .chat-time {
+    font-size: 11px;
+    color: #a4a9b5;
+  }
+
+  .chat-msg {
+    font-size: 12px;
+    color: #8a8f9c;
+    margin-top: 3px;
+  }
+
+  .badge {
+    min-width: 18px;
+    height: 18px;
+    border-radius: 9px;
+    background-color: #e0574b;
+    align-items: center;
+    justify-content: center;
+    padding-left: 5px;
+    padding-right: 5px;
+    margin-left: 8px;
+  }
+
+  .badge-text {
+    font-size: 11px;
+    font-weight: 700;
+    color: #ffffff;
+  }
+
+  .empty {
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .empty-circle {
+    width: 76px;
+    height: 76px;
+    border-radius: 38px;
+    background-color: #ffe9bf;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .empty-icon {
+    font-size: 34px;
+    color: #e08a2b;
+  }
+
+  .empty-title {
+    font-size: 16px;
+    font-weight: 700;
+    color: #1d2029;
+    margin-top: 16px;
+  }
+
+  .empty-sub {
+    font-size: 12px;
+    color: #8a8f9c;
+    margin-top: 6px;
+  }
+
+  .empty-btn {
+    margin-top: 20px;
+    padding: 10px 28px;
+    border-radius: 999px;
+    background-color: #e08a2b;
+  }
+
+  .empty-btn-text {
+    font-size: 13px;
+    font-weight: 700;
+    color: #ffffff;
+  }
+
+  .profile {
+    flex-direction: row;
+    align-items: center;
+    margin: 10px 16px 12px 16px;
+    padding: 16px;
+    border-radius: 18px;
+    background-color: #ffffff;
+  }
+
+  .profile-avatar {
+    width: 54px;
+    height: 54px;
+    border-radius: 27px;
+    background-color: #8b5cf6;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .profile-avatar-text {
+    font-size: 22px;
+    font-weight: 700;
+    color: #ffffff;
+  }
+
+  .profile-info {
+    flex: 1;
+    flex-direction: column;
+    margin-left: 14px;
+  }
+
+  .profile-name {
+    font-size: 17px;
+    font-weight: 700;
+    color: #1d2029;
+  }
+
+  .profile-id {
+    font-size: 12px;
+    color: #8a8f9c;
+    margin-top: 3px;
+  }
+
+  .stats {
+    flex-direction: row;
+    margin-left: 16px;
+    margin-right: 16px;
+    margin-bottom: 12px;
+    padding: 12px 0px;
+    border-radius: 16px;
+    background-color: #ffffff;
+  }
+
+  .stat {
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .stat-num {
+    font-size: 16px;
+    font-weight: 700;
+    color: #1d2029;
+  }
+
+  .stat-label {
+    font-size: 11px;
+    color: #8a8f9c;
+    margin-top: 2px;
+  }
+
+  .menu {
+    flex-direction: row;
+    align-items: center;
+    margin-left: 16px;
+    margin-right: 16px;
+    margin-bottom: 10px;
+    padding: 14px 16px;
+    border-radius: 14px;
+    background-color: #ffffff;
+  }
+
+  .menu-first {
+    margin-top: 0px;
+  }
+
+  .menu-title {
+    flex: 1;
+    font-size: 15px;
+    font-weight: 600;
+    color: #1d2029;
+  }
+
+  .menu-arrow {
+    font-size: 18px;
+    color: #b6bac6;
+  }
+
+  .nav-holder {
+    flex-direction: column;
+  }
+</style>

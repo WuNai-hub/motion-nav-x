@@ -1,0 +1,721 @@
+<template>
+  <view :id="rootId" class="mx-bottom-nav" :style="rootStyle">
+    <view v-if="hasGlass" class="mx-bottom-nav__glass" :style="glassStyle"></view>
+    <!-- 降分辨率渲染：canvas 只画 0.75× 像素，由外层普通 view 放大回视觉尺寸。
+         iOS 蒸汽模式对 canvas 自身 transform-origin 不生效，故变换放在普通 view 上。 -->
+    <view class="mx-bottom-nav__scaler" :style="scalerStyle">
+      <canvas :id="canvasId" class="mx-bottom-nav__canvas" :style="canvasStyle" @click="onCanvasClick"></canvas>
+    </view>
+  </view>
+</template>
+
+<script setup lang="uts">
+  /**
+   * mx-bottom-nav：canvas 底部导航组件（10 款 variant 共用宿主）。
+   *
+   * - 根宽度 100%（由父容器控制），高度 = spec.height * (实测根宽 / spec.width)；
+   * - 内部一块透明背景 <canvas>，每帧整体缩放 scale = cssW / spec.width 后调用 drawNav(variant, ctx, frame)；
+   * - 动画用 requestAnimationFrame 驱动（静止不跑循环，切走/卸载 cancelAnimationFrame）；
+   * - 支持 v-model（modelValue 为激活 key）；父组件不绑定 v-model 时也能自驱动（内部 shownIndex）；
+   * - glass=true 的款型（04 磨砂透镜）在 canvas 下层放一个原生 backdrop-filter view。
+   */
+  import { MXNavItem, MXNavFrame, MXNavVariantSpec, MXNavTheme, ResolvedTheme, MX_NAV_DEFAULT_ITEMS } from './nav-types.uts'
+  import { clamp01, resolveTheme } from './nav-math.uts'
+  import { getNavSpec, drawNav, getNavHitCenters } from './nav-registry.uts'
+
+  const props = defineProps({
+    variant: {
+      type: String,
+      default: 'expand'
+    },
+    items: {
+      type: Array as PropType<MXNavItem[]>,
+      default: (): MXNavItem[] => MX_NAV_DEFAULT_ITEMS
+    },
+    modelValue: {
+      type: String,
+      default: ''
+    },
+    motion: {
+      type: Boolean,
+      default: true
+    },
+    /**
+     * 暂停动画（默认 false，行为与不传一致）。
+     * 用于父级在滚动/离屏等场景冻结本实例的 rAF：进度保持，恢复后从原进度继续；
+     * 暂停期间收到切换时只画起点帧、不排 rAF，恢复后从头续播。
+     */
+    paused: {
+      type: Boolean,
+      default: false
+    },
+    /**
+     * 主题覆盖（P0）。全部字段可选；不传/null = 各款现状硬编码（零回归）。
+     * 合并优先级：款内置默认 < preset < theme < items 单项覆盖。
+     */
+    theme: {
+      type: Object as PropType<MXNavTheme>,
+      default: null
+    },
+    /** 内置预设：light（默认=现状）/ dark / brand；仅显式传入 dark/brand 时产生效果，不跟随系统 */
+    preset: {
+      type: String,
+      default: 'light'
+    }
+  })
+
+  const emit = defineEmits(['update:modelValue', 'change'])
+
+  // 验证用日志/帧率开关（交付前关闭）
+  const DEBUG_PERF = false
+  const DEBUG_LOG = false
+
+  const instance = getCurrentInstance()
+  const canvasId = 'mx-bottom-nav-' + (instance != null ? instance.uid : 0)
+  const rootId = canvasId + '-root'
+
+  // ---------------------------------------------------------------- 规格 / 画布状态
+
+  let spec: MXNavVariantSpec = getNavSpec(props.variant)
+  // 已解析的完整主题（默认路径 = 各款现状常量；heightScale 影响整体布局与绘制缩放）
+  let resolvedTheme: ResolvedTheme = resolveTheme(props.variant, props.preset, props.theme)
+
+  const winInfo = uni.getWindowInfo()
+  const rawDpr = winInfo.pixelRatio > 0 ? winInfo.pixelRatio : 1
+  // 注意（iOS 蒸汽模式实测）：<canvas> 的 backing store（el.width/height）是按「设备像素 1:1」
+  // 画进布局框的，不会把 backing 缩放铺满 CSS 尺寸；若 backing 用 min(dpr,2)，画面只会占左上 2/3。
+  // 所以 drawDpr 必须取设备 dpr（iPhone 16 Pro 模拟器 = 3×，360×88.5 CSS → 1080×266 backing）。
+  const drawDpr = rawDpr
+  // 降分辨率系数：实际渲染像素 = 逻辑视觉尺寸 × RES_SCALE。
+  // 有效像素密度 = drawDpr × RES_SCALE ≈ 1.68×（iOS dpr3）/ 1.47×（Android dpr2.625）。
+  const RES_SCALE = 0.56
+  const RES_INV = 1.785714
+
+  let ctx: CanvasRenderingContext2D | null = null
+  let cssW = 0
+  let cssH = 0
+  // 绘制尺寸（canvas 布局尺寸）：cssW/cssH 保持「视觉尺寸」语义，命中与根高计算不变
+  let drawW = 0
+  let drawH = 0
+  let disposed = false
+  let inited = false
+
+  // ---------------------------------------------------------------- 样式
+
+  const r2 = (v: number): number => {
+    return Math.round(v * 100) / 100
+  }
+
+  const pxStr = (v: number): string => {
+    return '' + r2(v) + 'px'
+  }
+
+  // 外层包装层：布局框为 drawW×drawH，用 transform 放大 1/RES_SCALE 倍回视觉尺寸
+  const buildScalerStyle = (): string => {
+    return 'width: ' + pxStr(drawW) + '; height: ' + pxStr(drawH) + '; transform: scale(' + RES_INV + '); transform-origin: left top;'
+  }
+
+  const buildGlassStyle = (scale: number): string => {
+    if (!spec.glass) return ''
+    return 'left: ' + pxStr(spec.glassLeft * scale) + '; top: ' + pxStr(spec.glassTop * scale) + '; width: ' + pxStr(spec.glassWidth * scale) + '; height: ' + pxStr(spec.glassHeight * scale) + '; border-radius: ' + pxStr(spec.glassRadius * scale) + '; backdrop-filter: blur(' + pxStr(spec.glassBlur * scale) + '); background-color: ' + spec.glassColor + '; border: 1px solid ' + spec.glassBorder + ';'
+  }
+
+  // 没量到根宽前先用 windowWidth 估尺寸，避免首帧 0 高闪一下。
+  // 注意：实测 iOS 蒸汽模式 <canvas> 写 width:100% 时布局不会跟随父容器（会按 backing/dpr 尺寸显示），
+  // 所以 canvas 必须用明确的 px 宽高样式，宽度由 root 元素（id=rootId）量出来再回填。
+  const estW = winInfo.windowWidth - 40 > 120 ? winInfo.windowWidth - 40 : winInfo.windowWidth
+  const estScale = winInfo.windowWidth > 0 ? estW / spec.width : 0.375
+  const estH = spec.height * estScale * resolvedTheme.heightScale
+
+  drawW = r2(estW * RES_SCALE)
+  drawH = r2(estH * RES_SCALE)
+  // align-items: flex-start 避免根容器居中导致放大后整体偏移
+  const rootStyle = ref('height: ' + pxStr(estH) + '; align-items: flex-start;')
+  const canvasStyle = ref('width: ' + pxStr(drawW) + '; height: ' + pxStr(drawH) + ';')
+  const scalerStyle = ref(buildScalerStyle())
+  const glassStyle = ref(buildGlassStyle(estScale))
+  const hasGlass = ref(spec.glass)
+
+  // ---------------------------------------------------------------- 动画状态
+
+  let shownIndex = 0
+  let prevIndex = 0
+  let progress = 1.0
+  let moving = false
+  let animStart = -1
+  let rafId = 0
+  // paused 冻结用：上一帧 rAF 时间戳 + 已累计的动画进度时长
+  let lastTs = 0
+  let pausedElapsed = 0
+
+  const findIndexByKey = (key: string): number => {
+    const items = props.items
+    for (let i = 0; i < items.length; i++) {
+      if (items[i].key == key) return i
+    }
+    return -1
+  }
+
+  // 初始选中：modelValue 匹配项，空/不匹配则第 0 项
+  const initIndex = findIndexByKey(props.modelValue)
+  if (props.items.length > 0) {
+    shownIndex = initIndex >= 0 ? initIndex : 0
+    if (shownIndex > props.items.length - 1) shownIndex = props.items.length - 1
+  }
+  prevIndex = shownIndex
+
+  // 内置图标 id 白名单（v1 仅这 5 个；未知 id 回退 'home'，DEBUG_LOG 下告警）
+  const KNOWN_ICON_IDS: string[] = ['home', 'discover', 'message', 'bookmark', 'person']
+  const isKnownIconId = (id: string): boolean => {
+    for (let i = 0; i < KNOWN_ICON_IDS.length; i++) {
+      if (KNOWN_ICON_IDS[i] == id) return true
+    }
+    return false
+  }
+
+  const sanitizeItems = (): MXNavItem[] => {
+    const items = props.items
+    let dirty = false
+    for (let i = 0; i < items.length; i++) {
+      if (!isKnownIconId(items[i].icon)) {
+        dirty = true
+        break
+      }
+    }
+    if (!dirty) return items
+    if (DEBUG_LOG) {
+      console.log('[mx-bottom-nav] unknown icon id, fallback to home')
+    }
+    const out: MXNavItem[] = []
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i]
+      if (isKnownIconId(it.icon)) {
+        out.push(it)
+        continue
+      }
+      const copy: MXNavItem = { key: it.key, label: it.label, icon: 'home' }
+      if (it.color != null) copy.color = it.color
+      if (it.activeColor != null) copy.activeColor = it.activeColor
+      if (it.labelColor != null) copy.labelColor = it.labelColor
+      if (it.iconSize != null) copy.iconSize = it.iconSize
+      out.push(copy)
+    }
+    return out
+  }
+
+  const buildFrame = (): MXNavFrame => {
+    const frame: MXNavFrame = {
+      items: sanitizeItems(),
+      activeIndex: shownIndex,
+      prevIndex: prevIndex,
+      progress: progress,
+      moving: moving,
+      theme: resolvedTheme
+    }
+    return frame
+  }
+
+  // ---------------------------------------------------------------- 绘制
+
+  const render = (): void => {
+    const c = ctx
+    if (c == null || cssW <= 0 || cssH <= 0 || drawW <= 0 || drawH <= 0) return
+    // 每帧都重设基础变换（dpr 缩放）再绘制：
+    // 实测 iOS 蒸汽模式在组件重渲染（props/父组件更新）后会把 canvas context 变换重置为单位矩阵，
+    // 若依赖初始 scale 常驻，重渲染后画面会缩成 1/dpr；每帧 resetTransform + scale 可自愈。
+    c.resetTransform()
+    c.scale(drawDpr, drawDpr)
+    c.clearRect(0, 0, drawW, drawH)
+    c.save()
+    // 逻辑坐标系不变：drawW/spec.width 等于原 cssW/spec.width × RES_SCALE
+    const k = drawW / spec.width
+    c.scale(k, k)
+    // heightScale != 1：整体等比缩放（横向居中，避免单独拉伸圆形）；默认 1.0 时此分支不进入
+    if (resolvedTheme.heightScale != 1.0) {
+      const hs = resolvedTheme.heightScale
+      c.translate(spec.width / 2.0, 0.0)
+      c.scale(hs, hs)
+      c.translate(-spec.width / 2.0, 0.0)
+    }
+    try {
+      drawNav(props.variant, c, buildFrame())
+    } catch (err) {
+      console.log('[mx-nav-err] ' + props.variant + ' ' + err)
+    }
+    c.restore()
+  }
+
+  // 低频自愈：确认 backing store 尺寸仍是 css × dpr（不在每帧调用：uni.getElementById + 属性读取
+  // 在模拟器上开销明显，每帧调会把帧率从 ~45fps 拖到 ~13fps）。在切换/重排等时机调用即可。
+  const healBacking = (): void => {
+    const el = uni.getElementById<UniCanvasElement>(canvasId)
+    if (el == null) return
+    const wantW = Math.round(drawW * drawDpr)
+    const wantH = Math.round(drawH * drawDpr)
+    if (el.width != wantW || el.height != wantH) {
+      if (DEBUG_LOG) {
+        console.log('[mx-bottom-nav] backing heal ' + canvasId + ' was=' + el.width + 'x' + el.height + ' -> ' + wantW + 'x' + wantH)
+      }
+      el.width = wantW
+      el.height = wantH
+    }
+  }
+
+  // ---------------------------------------------------------------- 尺寸测量 / backing store
+
+  const applyLayout = (w: number): void => {
+    if (w <= 0) return
+    const sc = w / spec.width
+    const h = spec.height * sc * resolvedTheme.heightScale
+    cssW = w
+    cssH = h
+    drawW = r2(w * RES_SCALE)
+    drawH = r2(h * RES_SCALE)
+    rootStyle.value = 'height: ' + pxStr(h) + '; align-items: flex-start;'
+    canvasStyle.value = 'width: ' + pxStr(drawW) + '; height: ' + pxStr(drawH) + ';'
+    scalerStyle.value = buildScalerStyle()
+    if (spec.glass) {
+      glassStyle.value = buildGlassStyle(sc)
+    }
+  }
+
+  // 量组件根宽（root view 宽度 100%，不受 canvas backing store 影响）
+  const measureRootWidth = (): number => {
+    const rootEl = uni.getElementById<UniElement>(rootId)
+    if (rootEl != null) {
+      const rw = rootEl.offsetWidth
+      if (rw > 0) return rw
+    }
+    const el = uni.getElementById<UniCanvasElement>(canvasId)
+    // canvas 布局宽现在是 drawW（视觉尺寸 × RES_SCALE），兜底时换算回视觉尺寸
+    if (el != null && el.offsetWidth > 0) return el.offsetWidth / RES_SCALE
+    return 0
+  }
+
+  const setupBacking = (): boolean => {
+    const el = uni.getElementById<UniCanvasElement>(canvasId)
+    const c = ctx
+    if (el == null || c == null || cssW <= 0 || cssH <= 0 || drawW <= 0 || drawH <= 0) return false
+    el.width = Math.round(drawW * drawDpr)
+    el.height = Math.round(drawH * drawDpr)
+    c.resetTransform()
+    c.scale(drawDpr, drawDpr)
+    return true
+  }
+
+  const measureAndApply = (force: boolean): boolean => {
+    const el = uni.getElementById<UniCanvasElement>(canvasId)
+    if (el == null) return false
+    const w = measureRootWidth()
+    if (w <= 0) return false
+    const h = spec.height * (w / spec.width) * resolvedTheme.heightScale
+    if (!force && cssW > 0 && Math.abs(w - cssW) < 0.5 && Math.abs(h - cssH) < 0.5) {
+      return true
+    }
+    applyLayout(w)
+    return true
+  }
+
+  // 初始化（同步 getElementById + getContext('2d')；布局未就绪时短间隔重试）
+  let firstLog = true
+  let initCanvas: (retry: number) => void = (retry: number) => {}
+  initCanvas = (retry: number) => {
+    if (disposed) return
+    const el = uni.getElementById<UniCanvasElement>(canvasId)
+    if (el == null) {
+      if (retry < 12) {
+        setTimeout(() => {
+          initCanvas(retry + 1)
+        }, 80)
+      }
+      return
+    }
+    if (ctx == null) {
+      const c = el.getContext('2d')
+      if (c == null) {
+        if (retry < 12) {
+          setTimeout(() => {
+            initCanvas(retry + 1)
+          }, 80)
+        }
+        return
+      }
+      ctx = c
+    }
+    // 首次落笔前确认根宽已稳定：父容器可能在 onReady 阶段改宽（小屏 / 平板），
+    // 若按旧宽度先建 backing 再改尺寸，原生 canvas 的重排与绘制存在竞争，
+    // 实测 Android 小屏 / iPad 蒸汽模式会出现右端裁切、残影或错位。
+    // 连续两次量到同宽（80ms 间隔）才应用布局，之后不再因首帧宽度变化重排。
+    const w1 = measureRootWidth()
+    if (w1 <= 0) {
+      if (retry < 24) {
+        setTimeout(() => {
+          initCanvas(retry + 1)
+        }, 60)
+      }
+      return
+    }
+    setTimeout(() => {
+      if (disposed) return
+      const w2 = measureRootWidth()
+      if (w2 <= 0 || Math.abs(w2 - w1) > 0.5) {
+        if (retry < 24) initCanvas(retry + 1)
+        return
+      }
+      applyLayout(w2)
+      if (!setupBacking()) {
+        if (retry < 24) initCanvas(retry + 1)
+        return
+      }
+      inited = true
+      render()
+    // 高度/宽度样式生效后再核对一次：若布局还没跟上（或根宽变了）则重设一次
+    nextTick(() => {
+      if (disposed || !inited) return
+      const el2 = uni.getElementById<UniCanvasElement>(canvasId)
+      if (el2 == null) return
+      const rw = measureRootWidth()
+      const ow = el2.offsetWidth
+      const oh = el2.offsetHeight
+      const dh = r2(cssH * RES_SCALE)
+      if (rw > 0 && (Math.abs(rw - cssW) > 0.5 || Math.abs(oh - dh) > 1.0)) {
+        applyLayout(rw)
+        if (setupBacking()) render()
+      }
+      if (firstLog && DEBUG_LOG) {
+        firstLog = false
+        const el3 = uni.getElementById<UniCanvasElement>(canvasId)
+        if (el3 != null) {
+          const rc = el3.getBoundingClientRect()
+          console.log('[mx-bottom-nav] init ' + canvasId + ' css=' + cssW.toFixed(1) + 'x' + cssH.toFixed(1) + ' draw=' + drawW.toFixed(1) + 'x' + drawH.toFixed(1) + ' rootW=' + rw.toFixed(1) + ' layout=' + el3.offsetWidth + 'x' + el3.offsetHeight + ' rect=' + rc.width.toFixed(1) + 'x' + rc.height.toFixed(1) + ' backing=' + el3.width + 'x' + el3.height + ' dpr=' + drawDpr)
+        }
+      }
+    })
+    }, 80)
+  }
+
+  // ---------------------------------------------------------------- rAF 动画
+
+  let perfFrames = 0
+  let perfSpan = 0.0
+
+  let onFrame: (ts: number) => void = (ts: number) => {}
+
+  const cancelAnim = (): void => {
+    if (rafId > 0) {
+      cancelAnimationFrame(rafId)
+      rafId = 0
+    }
+  }
+
+  onFrame = (ts: number) => {
+    rafId = 0
+    if (!moving || disposed) return
+    lastTs = ts
+    if (animStart < 0) {
+      animStart = ts
+      if (DEBUG_PERF) {
+        console.log('[mx-bottom-nav] anim-begin ' + canvasId + ' variant=' + props.variant + ' t=' + ts.toFixed(0))
+      }
+    }
+    const dur = spec.duration > 0 ? spec.duration : 300
+    const p = clamp01((ts - animStart) / dur)
+    progress = p
+    if (DEBUG_PERF) {
+      perfFrames++
+      if (ts - animStart > dur) perfSpan = ts - animStart
+    }
+    if (p >= 1.0) {
+      // 到达终态：收尾画一帧后停 rAF（静止不再重绘）
+      progress = 1.0
+      prevIndex = shownIndex
+      moving = false
+      render()
+      if (DEBUG_PERF) {
+        console.log('[mx-bottom-nav] anim ' + perfFrames + 'f ' + perfSpan.toFixed(1) + 'ms avg=' + (perfSpan / perfFrames).toFixed(1) + 'ms dest=' + shownIndex + ' css=' + cssW.toFixed(1) + 'x' + cssH.toFixed(1) + ' draw=' + drawW.toFixed(1) + 'x' + drawH.toFixed(1) + ' backing=' + Math.round(drawW * drawDpr) + 'x' + Math.round(drawH * drawDpr) + ' t0=' + animStart.toFixed(0) + ' t1=' + ts.toFixed(0) + ' paused=' + pausedElapsed.toFixed(0))
+        perfFrames = 0
+        perfSpan = 0
+      }
+      return
+    }
+    render()
+    rafId = requestAnimationFrame(onFrame)
+  }
+
+  /**
+   * 切到 newIndex。
+   * - 从当前目标 shownIndex 出发动画（动画途中再点也直接以旧目标为起点从 0 重新开始）；
+   * - 与当前目标相同则忽略（v-model 回写造成的重复调用安全）；
+   * - motion=false 或无动画时长时直接画终态。
+   */
+  const switchTo = (newIndex: number): void => {
+    const items = props.items
+    if (items.length <= 0) return
+    let target = newIndex
+    if (target < 0) target = 0
+    if (target > items.length - 1) target = items.length - 1
+    if (target == shownIndex) return
+
+    const from = shownIndex
+    cancelAnim()
+    prevIndex = from
+    shownIndex = target
+    healBacking()
+
+    if (!props.motion || spec.duration <= 0) {
+      prevIndex = target
+      progress = 1.0
+      moving = false
+      render()
+      return
+    }
+
+    progress = 0.0
+    moving = true
+    animStart = -1
+    // 暂停中收到切换：重置冻结进度，起点帧照画，但不排 rAF（恢复时从头续播）
+    pausedElapsed = 0
+    render() // 立即画起点帧
+    if (!props.paused) {
+      rafId = requestAnimationFrame(onFrame)
+    }
+  }
+
+  // paused=true：冻结当前动画（进度保留）；paused=false：从冻结处续播
+  watch(() => props.paused, (val: boolean) => {
+    if (disposed) return
+    if (val) {
+      if (moving && animStart >= 0) {
+        pausedElapsed += lastTs - animStart
+      }
+      cancelAnim()
+      return
+    }
+    if (moving && !disposed) {
+      animStart = lastTs - pausedElapsed
+      rafId = requestAnimationFrame(onFrame)
+    }
+    pausedElapsed = 0
+  })
+
+  // ---------------------------------------------------------------- 点击
+
+  const onCanvasClick = (event: UniPointerEvent): void => {
+    const el = uni.getElementById<UniCanvasElement>(canvasId)
+    if (el == null) return
+    const items = props.items
+    if (items.length <= 0) return
+    // 命中用 root 元素 rect：外层 scaler 的 transform 在 Android 蒸汽模式下不会反映到
+    // canvas 自身的 getBoundingClientRect()（实测返回 drawW×drawH），而 root 未变换、
+    // 尺寸恒等于视觉尺寸 cssW×cssH，映射稳定。
+    let rect = el.getBoundingClientRect()
+    const rootEl = uni.getElementById<UniElement>(rootId)
+    if (rootEl != null) {
+      const rr = rootEl.getBoundingClientRect()
+      if (rr.width > 0) rect = rr
+    }
+    if (rect.width <= 0) return
+
+    // 布局变化（旋转/重排）后顺手把画布尺寸同步回来
+    if (Math.abs(rect.width - cssW) > 1.0) {
+      applyLayout(rect.width)
+      if (setupBacking()) render()
+    }
+
+    const scale = rect.width / spec.width
+    let lx = (event.clientX - rect.left) / scale
+    let ly = (event.clientY - rect.top) / scale
+    // heightScale != 1：把缩放后坐标反算回逻辑坐标（横向绕中心、纵向顶部对齐）
+    if (resolvedTheme.heightScale != 1.0) {
+      const hs = resolvedTheme.heightScale
+      lx = (lx - spec.width / 2.0) / hs + spec.width / 2.0
+      ly = ly / hs
+    }
+    const padY = resolvedTheme.paddingY
+    const padX = resolvedTheme.paddingX
+    if (ly < spec.hitTop + padY || ly > spec.hitBottom - padY) return
+
+    const centers = getNavHitCenters(props.variant, spec, items.length, shownIndex)
+    if (centers.length <= 0) return
+    // 只在槽位覆盖范围内响应（首尾槽外侧各半格；paddingX 同步内缩）
+    let halfGap = 60.0
+    if (centers.length > 1) {
+      halfGap = Math.abs(centers[centers.length - 1] - centers[0]) / (2.0 * (centers.length - 1))
+    }
+    halfGap = halfGap - padX
+    if (halfGap < 0.0) halfGap = 0.0
+    if (lx < centers[0] - halfGap || lx > centers[centers.length - 1] + halfGap) return
+
+    let best = -1
+    let bestDist = 1e9
+    for (let i = 0; i < centers.length; i++) {
+      const d = Math.abs(lx - centers[i])
+      if (d < bestDist) {
+        bestDist = d
+        best = i
+      }
+    }
+    if (best < 0 || best == shownIndex) return
+
+    const key = items[best].key
+    switchTo(best)
+    emit('update:modelValue', key)
+    emit('change', key, best)
+  }
+
+  // ---------------------------------------------------------------- 监听 props
+
+  const syncFromProps = (): void => {
+    const items = props.items
+    if (items.length <= 0) return
+    let idx = findIndexByKey(props.modelValue)
+    if (idx < 0) idx = shownIndex
+    if (idx > items.length - 1) idx = items.length - 1
+    if (idx < 0) idx = 0
+    cancelAnim()
+    shownIndex = idx
+    prevIndex = idx
+    progress = 1.0
+    moving = false
+    healBacking()
+    render()
+  }
+
+  watch(() => props.modelValue, (val: string) => {
+    const idx = findIndexByKey(val)
+    if (idx >= 0) {
+      switchTo(idx)
+    }
+  })
+
+  watch(() => props.items.length, () => {
+    syncFromProps()
+  })
+
+  watch(() => props.items, () => {
+    syncFromProps()
+  })
+
+  // theme / preset 变化：重算 resolvedTheme（默认路径仍为零回归），并同步布局与重绘
+  const reconfigureTheme = (): void => {
+    resolvedTheme = resolveTheme(props.variant, props.preset, props.theme)
+    nextTick(() => {
+      if (disposed) return
+      if (measureAndApply(true) && setupBacking()) {
+        render()
+      } else {
+        initCanvas(0)
+      }
+    })
+  }
+
+  watch(() => props.theme, () => {
+    if (disposed) return
+    reconfigureTheme()
+  })
+
+  watch(() => props.preset, () => {
+    if (disposed) return
+    reconfigureTheme()
+  })
+
+  watch(() => props.variant, () => {
+    spec = getNavSpec(props.variant)
+    resolvedTheme = resolveTheme(props.variant, props.preset, props.theme)
+    hasGlass.value = spec.glass
+    cancelAnim()
+    prevIndex = shownIndex
+    progress = 1.0
+    moving = false
+    nextTick(() => {
+      if (disposed) return
+      if (measureAndApply(true) && setupBacking()) {
+        render()
+      } else {
+        initCanvas(0)
+      }
+    })
+  })
+
+  // ---------------------------------------------------------------- 生命周期
+
+  // 运行期窗口尺寸变化（折叠屏内/外屏切换、旋转、分屏）：根宽变了就重排。
+  // 实测同一会话改 wm size（720x1600 -> 1800x2200）时，页面容器宽度与组件首帧
+  // 落笔宽度均停留在旧值，canvas 不重排会导致宽屏上导航明显偏窄。
+  // wm size/density 会连发两次配置变更，且原生 canvas 在“改宽+重绘”同帧存在竞争，
+  // 因此先防抖，再要求连续两次同宽才落笔，最后回读校验一次。
+  let resizeTimer = 0
+  const applyResizeLayout = (retry: number): void => {
+    if (disposed || !inited) return
+    const w1 = measureRootWidth()
+    if (w1 <= 0 || Math.abs(w1 - cssW) <= 0.5) return
+    setTimeout(() => {
+      if (disposed) return
+      const w2 = measureRootWidth()
+      if (w2 <= 0) return
+      if (Math.abs(w2 - w1) > 0.5) {
+        if (retry < 24) applyResizeLayout(retry + 1)
+        return
+      }
+      if (Math.abs(w2 - cssW) <= 0.5) return
+      applyLayout(w2)
+      if (!setupBacking()) {
+        if (retry < 24) applyResizeLayout(retry + 1)
+        return
+      }
+      render()
+      nextTick(() => {
+        if (disposed) return
+        const w3 = measureRootWidth()
+        if (w3 > 0 && Math.abs(w3 - cssW) > 0.5 && retry < 24) {
+          applyResizeLayout(retry + 1)
+          return
+        }
+        // backing/样式在下一帧才落到原生层，这里补一帧终态（否则画面停留在旧 backing 尺寸）
+        if (DEBUG_LOG) {
+          console.log('[mx-bottom-nav] resize-relayout ' + canvasId + ' cssW=' + cssW.toFixed(1) + ' rootW=' + w3.toFixed(1))
+        }
+        render()
+      })
+    }, 80)
+  }
+
+  const onWindowResize = (opts: OnResizeOptions): void => {
+    if (DEBUG_LOG) {
+      console.log('[mx-bottom-nav] onResize w=' + opts.size.windowWidth + ' h=' + opts.size.windowHeight)
+    }
+    if (resizeTimer != 0) clearTimeout(resizeTimer)
+    resizeTimer = setTimeout(() => {
+      resizeTimer = 0
+      applyResizeLayout(0)
+    }, 250)
+  }
+  onResize(onWindowResize)
+
+  onMounted(() => {
+    nextTick(() => {
+      initCanvas(0)
+    })
+  })
+
+  onUnmounted(() => {
+    disposed = true
+    cancelAnim()
+    if (resizeTimer != 0) clearTimeout(resizeTimer)
+  })
+</script>
+
+<style>
+  .mx-bottom-nav {
+    position: relative;
+    width: 100%;
+  }
+
+  .mx-bottom-nav__canvas {
+    width: 100%;
+  }
+
+  .mx-bottom-nav__glass {
+    position: absolute;
+  }
+</style>

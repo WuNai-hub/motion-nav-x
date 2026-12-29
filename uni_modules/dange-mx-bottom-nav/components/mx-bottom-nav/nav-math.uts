@@ -1,0 +1,672 @@
+/**
+ * mx-bottom-nav 公共数学 / 缓动 / 颜色 / 路径工具（各款 variants 复用）。
+ * 全部为纯函数，不持有状态，保证确定性可重放。
+ */
+
+import { MXNavTheme, ResolvedTheme } from './nav-types.uts'
+
+// ---------------------------------------------------------------- 数值
+
+export function clamp(v: number, min: number, max: number): number {
+  if (v < min) return min
+  if (v > max) return max
+  return v
+}
+
+export function clamp01(v: number): number {
+  if (v < 0) return 0
+  if (v > 1) return 1
+  return v
+}
+
+export function lerp(a: number, b: number, t: number): number {
+  return a + (b - a) * t
+}
+
+/** 反 lerp：v 在 a→b 中的归一化位置（已 clamp 到 0..1） */
+export function invLerp(a: number, b: number, v: number): number {
+  if (a == b) return 0
+  return clamp01((v - a) / (b - a))
+}
+
+/** 标准 smoothstep：x 在 e0→e1 间平滑 0→1 */
+export function smoothstep(e0: number, e1: number, x: number): number {
+  if (e0 == e1) return x < e0 ? 0 : 1
+  const t = clamp01((x - e0) / (e1 - e0))
+  return t * t * (3 - 2 * t)
+}
+
+/** 半周期钟形：0→1→0（p∈[0,1]，峰值在 0.5） */
+export function bell(p: number): number {
+  return Math.sin(Math.PI * clamp01(p))
+}
+
+// ---------------------------------------------------------------- 缓动
+
+export function easeOutQuad(t: number): number {
+  const x = clamp01(t)
+  return 1 - (1 - x) * (1 - x)
+}
+
+export function easeOutCubic(t: number): number {
+  const x = clamp01(t)
+  const u = 1 - x
+  return 1 - u * u * u
+}
+
+export function easeInOutCubic(t: number): number {
+  const x = clamp01(t)
+  if (x < 0.5) return 4 * x * x * x
+  const u = -2 * x + 2
+  return 1 - u * u * u / 2
+}
+
+export function easeInOutQuad(t: number): number {
+  const x = clamp01(t)
+  if (x < 0.5) return 2 * x * x
+  return 1 - 2 * (1 - x) * (1 - x)
+}
+
+export function easeInOutSine(t: number): number {
+  const x = clamp01(t)
+  return 0.5 - 0.5 * Math.cos(Math.PI * x)
+}
+
+/**
+ * easeOutBack：带过冲的 ease-out。
+ * overshoot：过冲强度（0.1≈轻微，1.70158=经典 back 曲线；越大冲得越远）
+ */
+export function easeOutBack(t: number, overshoot: number): number {
+  const x = clamp01(t)
+  const c3 = overshoot + 1
+  const u = x - 1
+  return 1 + c3 * u * u * u + overshoot * u * u
+}
+
+/**
+ * 欠阻尼弹簧阶跃响应（0→1，带衰减回弹）。
+ * p：0..1 进度（按时间线性映射）；damping：阻尼，越大回弹越小（0.2≈大幅回弹，1≈几乎无回弹）；
+ * freq：振荡周期数（1≈一次回弹，2≈两次）。
+ * 起点精确为 0、终点精确为 1。
+ */
+export function spring(p: number, damping: number, freq: number): number {
+  const x = clamp01(p)
+  if (x <= 0) return 0
+  if (x >= 1) return 1
+  const d = damping > 0.001 ? damping : 0.001
+  const env = Math.exp(-d * 6 * x) * (1 - x)
+  return 1 - env * Math.cos(2 * Math.PI * freq * x)
+}
+
+/** 阻尼振荡波：p=0 时为 1，按 exp(-decay·p) 衰减、cos(2π·freq·p) 振荡（可用于宽度过冲等） */
+export function dampedWave(p: number, decay: number, freq: number): number {
+  const x = Math.max(0, p)
+  return Math.exp(-decay * x) * Math.cos(2 * Math.PI * freq * x)
+}
+
+// ---------------------------------------------------------------- 槽位 / 颜色
+
+/**
+ * 把 spec.slots（5 个基准槽位）按 items 数量解析成 count 个槽位中心 x：
+ * count == base.length 时原样返回；否则按首尾槽位线性均分。
+ */
+export function resolveSlots(base: number[], count: number): number[] {
+  const out: number[] = []
+  if (count <= 0) return out
+  if (base.length == 0) {
+    for (let i = 0; i < count; i++) {
+      out.push(i * 100)
+    }
+    return out
+  }
+  if (count == 1) {
+    out.push(base[0])
+    return out
+  }
+  if (count == base.length) {
+    for (let i = 0; i < count; i++) {
+      out.push(base[i])
+    }
+    return out
+  }
+  const first = base[0]
+  const last = base[base.length - 1]
+  for (let i = 0; i < count; i++) {
+    out.push(first + (last - first) * i / (count - 1))
+  }
+  return out
+}
+
+/**
+ * paddingX 内缩：把槽位中心两端各向画布中线收 padX（默认 padX<=0 时原样返回）。
+ * 与 P0 命中区内缩语义一致：内容整体收窄，中线不动。
+ */
+export function paddedSlots(slots: number[], padX: number): number[] {
+  const n = slots.length
+  if (n <= 1) {
+    if (n == 1) return [slots[0]]
+    return []
+  }
+  if (!(padX > 0)) {
+    const same: number[] = []
+    for (let i = 0; i < n; i++) same.push(slots[i])
+    return same
+  }
+  const out: number[] = []
+  for (let i = 0; i < n; i++) {
+    out.push(slots[i] + padX * (1.0 - 2.0 * i / (n - 1)))
+  }
+  return out
+}
+
+function hexCharValue(code: number): number {
+  if (code >= 48 && code <= 57) return code - 48
+  if (code >= 97 && code <= 102) return code - 87
+  if (code >= 65 && code <= 70) return code - 55
+  return 0
+}
+
+/** 解析 #rgb / #rrggbb → [r, g, b] */
+export function parseHexColor(hex: string): number[] {
+  let s = hex.trim()
+  if (s.startsWith('#')) {
+    s = s.substring(1)
+  }
+  const out: number[] = [0, 0, 0]
+  if (s.length == 3) {
+    const r0 = hexCharValue(s.charCodeAt(0))
+    const g0 = hexCharValue(s.charCodeAt(1))
+    const b0 = hexCharValue(s.charCodeAt(2))
+    out[0] = r0 * 17
+    out[1] = g0 * 17
+    out[2] = b0 * 17
+    return out
+  }
+  if (s.length >= 6) {
+    out[0] = hexCharValue(s.charCodeAt(0)) * 16 + hexCharValue(s.charCodeAt(1))
+    out[1] = hexCharValue(s.charCodeAt(2)) * 16 + hexCharValue(s.charCodeAt(3))
+    out[2] = hexCharValue(s.charCodeAt(4)) * 16 + hexCharValue(s.charCodeAt(5))
+  }
+  return out
+}
+
+/** #rrggbb + alpha(0..1) → 'rgba(r,g,b,a)' */
+export function withAlpha(hex: string, alpha: number): string {
+  const c = parseHexColor(hex)
+  const a = Math.round(clamp01(alpha) * 1000) / 1000
+  return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a + ')'
+}
+
+/** 两个 #rrggbb 颜色按 t(0..1) 线性插值 → 'rgb(r,g,b)' */
+export function lerpColor(hexA: string, hexB: string, t: number): string {
+  const a = parseHexColor(hexA)
+  const b = parseHexColor(hexB)
+  const k = clamp01(t)
+  const r = Math.round(lerp(a[0], b[0], k))
+  const g = Math.round(lerp(a[1], b[1], k))
+  const bl = Math.round(lerp(a[2], b[2], k))
+  return 'rgb(' + r + ',' + g + ',' + bl + ')'
+}
+
+/** 两个 #rrggbb 颜色按 t(0..1) 插值并带 alpha → 'rgba(r,g,b,a)' */
+export function lerpColorAlpha(hexA: string, hexB: string, t: number, alpha: number): string {
+  const a = parseHexColor(hexA)
+  const b = parseHexColor(hexB)
+  const k = clamp01(t)
+  const r = Math.round(lerp(a[0], b[0], k))
+  const g = Math.round(lerp(a[1], b[1], k))
+  const bl = Math.round(lerp(a[2], b[2], k))
+  const al = Math.round(clamp01(alpha) * 1000) / 1000
+  return 'rgba(' + r + ',' + g + ',' + bl + ',' + al + ')'
+}
+
+// ---------------------------------------------------------------- 路径
+
+/** 有限性检查：排除 NaN / ±Infinity（原生 GPath::Arc 对非有限角度会 assert） */
+export function isFin(v: number): boolean {
+  return v == v && v !== Infinity && v !== -Infinity
+}
+
+/** 把缩放系数钳到安全区间（非有限或过小都可能让原生路径/变换计算退化） */
+export function safeScale(v: number, minv: number): number {
+  if (!isFin(v)) return minv
+  if (v < minv) return minv
+  if (v > 1000.0) return 1000.0
+  return v
+}
+
+// ---------------------------------------------------------------- 主题
+
+/** 内置预设：light = 现状（空覆盖，默认值）；dark / brand 为示例配色。 */
+export const THEME_PRESET_LIGHT: MXNavTheme = {}
+export const THEME_PRESET_DARK: MXNavTheme = {
+  barColor: '#1c1c22',
+  inactiveColor: '#9aa0ae',
+  activeColor: '#f4f7ff',
+  labelColor: '#f4f7ff',
+  labelActiveColor: '#f4f7ff',
+  indicatorColor: '#a5b4ff'
+}
+export const THEME_PRESET_BRAND: MXNavTheme = {
+  barColor: '#ffffff',
+  inactiveColor: '#6b7280',
+  activeColor: '#2f6bff',
+  labelColor: '#1f2937',
+  labelActiveColor: '#2f6bff',
+  indicatorColor: '#2f6bff'
+}
+
+/** 01 expand 的主题默认值（= 现状硬编码，逐字段对应 nav-expand.uts 原常量） */
+const EXPAND_THEME_DEFAULTS: ResolvedTheme = {
+  activeColor: '#3f3f42',
+  inactiveColor: '#24232a',
+  barColor: '#ffffff',
+  barColorFrom: '#ffffff',
+  barColorTo: '#f8f8f9',
+  labelColor: '#9a9a9f',
+  labelActiveColor: '#fbfcfd',
+  fontSize: 39,
+  fontWeight: '700',
+  fontFamily: 'sans-serif',
+  iconSize: 52,
+  iconStrokeWidth: 4.6,
+  indicatorColor: '#3f3f42',
+  radius: 75,
+  paddingX: 0,
+  paddingY: 0,
+  heightScale: 1,
+  shadowIntensity: 1,
+  key: '',
+  isDefault: true
+}
+
+/** 09 split 的主题默认值（= 现状硬编码） */
+const SPLIT_THEME_DEFAULTS: ResolvedTheme = {
+  activeColor: '#3d7af1',
+  inactiveColor: '#1b2034',
+  barColor: '#ffffff',
+  barColorFrom: '#ffffff',
+  barColorTo: '#f6f7f9',
+  labelColor: '#1b2034',
+  labelActiveColor: '#ffffff',
+  fontSize: 30,
+  fontWeight: '700',
+  fontFamily: 'sans-serif',
+  iconSize: 52,
+  iconStrokeWidth: 4.5,
+  indicatorColor: '#3d7af1',
+  radius: 75,
+  paddingX: 0,
+  paddingY: 0,
+  heightScale: 1,
+  shadowIntensity: 1,
+  key: '',
+  isDefault: true
+}
+
+/** 02 island 的主题默认值（= 现状硬编码；岛体薄荷渐变 / 浅青白图标 / 深墨绿选中图标） */
+const ISLAND_THEME_DEFAULTS: ResolvedTheme = {
+  activeColor: '#84e7c8',
+  inactiveColor: '#d3ebed',
+  barColor: '#324e4b',
+  barColorFrom: '#324e4b',
+  barColorTo: '#1d3537',
+  labelColor: '#bcfdea',
+  labelActiveColor: '#bcfdea',
+  fontSize: 32,
+  fontWeight: '700',
+  fontFamily: 'sans-serif',
+  iconSize: 52.8,
+  iconStrokeWidth: 4.5,
+  indicatorColor: '#55e0b9',
+  radius: 40.5,
+  paddingX: 0,
+  paddingY: 0,
+  heightScale: 1,
+  shadowIntensity: 1,
+  key: '',
+  isDefault: true
+}
+
+/** 03 line 的主题默认值（= 现状硬编码；白卡 + 红色线/点/图标/标签） */
+const LINE_THEME_DEFAULTS: ResolvedTheme = {
+  activeColor: '#fb412e',
+  inactiveColor: '#1f1b1c',
+  barColor: '#ffffff',
+  barColorFrom: '#ffffff',
+  barColorTo: '#f8f8f9',
+  labelColor: '#fb412e',
+  labelActiveColor: '#fb412e',
+  fontSize: 30,
+  fontWeight: '700',
+  fontFamily: 'sans-serif',
+  iconSize: 52,
+  iconStrokeWidth: 4.5,
+  indicatorColor: '#fb412e',
+  radius: 46,
+  paddingX: 0,
+  paddingY: 0,
+  heightScale: 1,
+  shadowIntensity: 1,
+  key: '',
+  isDefault: true
+}
+
+/** 04 lens 的主题默认值（= 现状硬编码；蓝色玻璃胶囊 + 白/深藏青图标） */
+const LENS_THEME_DEFAULTS: ResolvedTheme = {
+  activeColor: '#0b1b40',
+  inactiveColor: '#f4f8ff',
+  barColor: '#809ed6',
+  barColorFrom: '#809ed6',
+  barColorTo: '#809ed6',
+  labelColor: '#f4f8ff',
+  labelActiveColor: '#f4f8ff',
+  fontSize: 30,
+  fontWeight: '700',
+  fontFamily: 'sans-serif',
+  iconSize: 54,
+  iconStrokeWidth: 5.0,
+  indicatorColor: '#bcd5fc',
+  radius: 90,
+  paddingX: 0,
+  paddingY: 0,
+  heightScale: 1,
+  shadowIntensity: 1,
+  key: '',
+  isDefault: true
+}
+
+/** 05 flip 的主题默认值（= 现状硬编码；米金外壳 + 金色选中磁贴） */
+const FLIP_THEME_DEFAULTS: ResolvedTheme = {
+  activeColor: '#fddb83',
+  inactiveColor: '#33302b',
+  barColor: '#fffaf3',
+  barColorFrom: '#fffaf3',
+  barColorTo: '#c8bea8',
+  labelColor: '#33302b',
+  labelActiveColor: '#1c1508',
+  fontSize: 28,
+  fontWeight: '700',
+  fontFamily: 'sans-serif',
+  iconSize: 52,
+  iconStrokeWidth: 4.5,
+  indicatorColor: '#fddb83',
+  radius: 42,
+  paddingX: 0,
+  paddingY: 0,
+  heightScale: 1,
+  shadowIntensity: 1,
+  key: '',
+  isDefault: true
+}
+
+/** 06 orbit 的主题默认值（= 现状硬编码；深紫外壳 + 薰衣草中央方块 + 浅灰紫环图标） */
+const ORBIT_THEME_DEFAULTS: ResolvedTheme = {
+  activeColor: '#221540',
+  inactiveColor: '#d5d0e2',
+  barColor: '#2b2834',
+  barColorFrom: '#2b2834',
+  barColorTo: '#15131c',
+  labelColor: '#241743',
+  labelActiveColor: '#241743',
+  fontSize: 26,
+  fontWeight: '700',
+  fontFamily: 'sans-serif',
+  iconSize: 57,
+  iconStrokeWidth: 5.5,
+  indicatorColor: '#e7dcff',
+  radius: 95,
+  paddingX: 0,
+  paddingY: 0,
+  heightScale: 1,
+  shadowIntensity: 1,
+  key: '',
+  isDefault: true
+}
+
+/** 07 drawer 的主题默认值（= 现状硬编码；奶白抽屉面 + 马卡龙卡色板） */
+const DRAWER_THEME_DEFAULTS: ResolvedTheme = {
+  activeColor: '#b2d3c7',
+  inactiveColor: '#9cc6b6',
+  barColor: '#fffdf7',
+  barColorFrom: '#fffdf7',
+  barColorTo: '#e8e5d9',
+  labelColor: '#1b1410',
+  labelActiveColor: '#1b1410',
+  fontSize: 30,
+  fontWeight: '700',
+  fontFamily: 'sans-serif',
+  iconSize: 49.5,
+  iconStrokeWidth: 5.0,
+  indicatorColor: '#ffffff',
+  radius: 22,
+  paddingX: 0,
+  paddingY: 0,
+  heightScale: 1,
+  shadowIntensity: 1,
+  key: '',
+  isDefault: true
+}
+
+/** 08 spot 的主题默认值（= 现状硬编码；深色条 + 紫蓝光锥/灯条） */
+const SPOT_THEME_DEFAULTS: ResolvedTheme = {
+  activeColor: '#f4f7ff',
+  inactiveColor: '#b8bcc5',
+  barColor: 'rgba(54,56,78,0.96)',
+  barColorFrom: 'rgba(54,56,78,0.96)',
+  barColorTo: 'rgba(14,15,22,1)',
+  labelColor: '#e3e6ff',
+  labelActiveColor: '#e3e6ff',
+  fontSize: 30,
+  fontWeight: '700',
+  fontFamily: 'sans-serif',
+  iconSize: 51.5,
+  iconStrokeWidth: 4.5,
+  indicatorColor: '#e9f2ff',
+  radius: 91,
+  paddingX: 0,
+  paddingY: 0,
+  heightScale: 1,
+  shadowIntensity: 1,
+  key: '',
+  isDefault: true
+}
+
+/** 10 ink 的主题默认值（= 现状硬编码；白胶囊 + 黑墨渐变） */
+const INK_THEME_DEFAULTS: ResolvedTheme = {
+  activeColor: '#33363a',
+  inactiveColor: '#191b26',
+  barColor: '#ffffff',
+  barColorFrom: '#ffffff',
+  barColorTo: '#f7f7f8',
+  labelColor: '#191b26',
+  labelActiveColor: '#ffffff',
+  fontSize: 30,
+  fontWeight: '700',
+  fontFamily: 'sans-serif',
+  iconSize: 52,
+  iconStrokeWidth: 4.5,
+  indicatorColor: '#191b20',
+  radius: 80.5,
+  paddingX: 0,
+  paddingY: 0,
+  heightScale: 1,
+  shadowIntensity: 1,
+  key: '',
+  isDefault: true
+}
+
+/** 其余款的通用默认（P0 未迁移款不读 theme，此表仅保证 frame.theme 完整可用） */
+const GENERIC_THEME_DEFAULTS: ResolvedTheme = {
+  activeColor: '#3f3f42',
+  inactiveColor: '#24232a',
+  barColor: '#ffffff',
+  barColorFrom: '#ffffff',
+  barColorTo: '#f8f8f9',
+  labelColor: '#9a9a9f',
+  labelActiveColor: '#ffffff',
+  fontSize: 30,
+  fontWeight: '700',
+  fontFamily: 'sans-serif',
+  iconSize: 52,
+  iconStrokeWidth: 4.5,
+  indicatorColor: '#3f3f42',
+  radius: 75,
+  paddingX: 0,
+  paddingY: 0,
+  heightScale: 1,
+  shadowIntensity: 1,
+  key: '',
+  isDefault: true
+}
+
+function themeDefaultsFor(variant: string): ResolvedTheme {
+  if (variant == 'expand') return EXPAND_THEME_DEFAULTS
+  if (variant == 'island') return ISLAND_THEME_DEFAULTS
+  if (variant == 'line') return LINE_THEME_DEFAULTS
+  if (variant == 'lens') return LENS_THEME_DEFAULTS
+  if (variant == 'flip') return FLIP_THEME_DEFAULTS
+  if (variant == 'split') return SPLIT_THEME_DEFAULTS
+  if (variant == 'orbit') return ORBIT_THEME_DEFAULTS
+  if (variant == 'drawer') return DRAWER_THEME_DEFAULTS
+  if (variant == 'spot') return SPOT_THEME_DEFAULTS
+  if (variant == 'ink') return INK_THEME_DEFAULTS
+  return GENERIC_THEME_DEFAULTS
+}
+
+function tStr(a: string | null | undefined, b: string | null | undefined, d: string): string {
+  if (a != null) return a
+  if (b != null) return b
+  return d
+}
+
+function tNum(a: number | null | undefined, b: number | null | undefined, d: number): number {
+  if (a != null) return a
+  if (b != null) return b
+  return d
+}
+
+function tWeight(a: string | number | null | undefined, b: string | number | null | undefined, d: string): string {
+  if (a != null) return '' + a
+  if (b != null) return '' + b
+  return d
+}
+
+/** user 对象是否没有任何有效字段（用于判定「零回归默认」） */
+function isBlankTheme(u: MXNavTheme): boolean {
+  return u.activeColor == null && u.inactiveColor == null && u.barColor == null
+    && u.barColorFrom == null && u.barColorTo == null && u.labelColor == null
+    && u.labelActiveColor == null && u.fontSize == null && u.fontWeight == null
+    && u.fontFamily == null && u.iconSize == null && u.iconStrokeWidth == null
+    && u.indicatorColor == null && u.radius == null && u.paddingX == null
+    && u.paddingY == null && u.heightScale == null && u.shadowIntensity == null
+}
+
+function themeKey(presetName: string, u: MXNavTheme): string {
+  let s = ''
+  if (presetName != 'light' && presetName.length > 0) s = presetName + ';'
+  if (u.activeColor != null) s += 'a=' + u.activeColor + ';'
+  if (u.inactiveColor != null) s += 'i=' + u.inactiveColor + ';'
+  if (u.barColor != null) s += 'b=' + u.barColor + ';'
+  if (u.barColorFrom != null) s += 'bf=' + u.barColorFrom + ';'
+  if (u.barColorTo != null) s += 'bt=' + u.barColorTo + ';'
+  if (u.labelColor != null) s += 'l=' + u.labelColor + ';'
+  if (u.labelActiveColor != null) s += 'la=' + u.labelActiveColor + ';'
+  if (u.fontSize != null) s += 'fs=' + u.fontSize + ';'
+  if (u.fontWeight != null) s += 'fw=' + u.fontWeight + ';'
+  if (u.fontFamily != null) s += 'ff=' + u.fontFamily + ';'
+  if (u.iconSize != null) s += 'is=' + u.iconSize + ';'
+  if (u.iconStrokeWidth != null) s += 'iw=' + u.iconStrokeWidth + ';'
+  if (u.indicatorColor != null) s += 'ic=' + u.indicatorColor + ';'
+  if (u.radius != null) s += 'r=' + u.radius + ';'
+  if (u.paddingX != null) s += 'px=' + u.paddingX + ';'
+  if (u.paddingY != null) s += 'py=' + u.paddingY + ';'
+  if (u.heightScale != null) s += 'hs=' + u.heightScale + ';'
+  if (u.shadowIntensity != null) s += 'si=' + u.shadowIntensity + ';'
+  return s
+}
+
+/**
+ * 解析主题：款默认 < preset < user theme，逐字段补齐为完整 ResolvedTheme。
+ * 条体渐变优先级：user from/to 成对 > user 单色 barColor > preset > 款默认渐变。
+ * 返回对象的 key 为签名（默认主题为空串），isDefault=true 时各款走原精确路径。
+ */
+export function resolveTheme(variant: string, presetName: string, user: MXNavTheme | null): ResolvedTheme {
+  const base = themeDefaultsFor(variant)
+  const preset: MXNavTheme = presetName == 'dark' ? THEME_PRESET_DARK : (presetName == 'brand' ? THEME_PRESET_BRAND : THEME_PRESET_LIGHT)
+  let u: MXNavTheme = {}
+  if (user != null) {
+    u = user
+  }
+
+  let barFrom = base.barColorFrom
+  let barTo = base.barColorTo
+  if (preset.barColorFrom != null && preset.barColorTo != null) {
+    barFrom = preset.barColorFrom
+    barTo = preset.barColorTo
+  } else if (preset.barColor != null && preset.barColorFrom == null && preset.barColorTo == null) {
+    barFrom = preset.barColor
+    barTo = preset.barColor
+  }
+  if (u.barColorFrom != null && u.barColorTo != null) {
+    barFrom = u.barColorFrom
+    barTo = u.barColorTo
+  } else if (u.barColor != null) {
+    barFrom = u.barColor
+    barTo = u.barColor
+  }
+
+  const isDefault = presetName != 'dark' && presetName != 'brand' && isBlankTheme(u)
+
+  return {
+    activeColor: tStr(u.activeColor, preset.activeColor, base.activeColor),
+    inactiveColor: tStr(u.inactiveColor, preset.inactiveColor, base.inactiveColor),
+    barColor: tStr(u.barColor, preset.barColor, base.barColor),
+    barColorFrom: barFrom,
+    barColorTo: barTo,
+    labelColor: tStr(u.labelColor, preset.labelColor, base.labelColor),
+    labelActiveColor: tStr(u.labelActiveColor, preset.labelActiveColor, base.labelActiveColor),
+    fontSize: tNum(u.fontSize, preset.fontSize, base.fontSize),
+    fontWeight: tWeight(u.fontWeight, preset.fontWeight, base.fontWeight),
+    fontFamily: tStr(u.fontFamily, preset.fontFamily, base.fontFamily),
+    iconSize: tNum(u.iconSize, preset.iconSize, base.iconSize),
+    iconStrokeWidth: tNum(u.iconStrokeWidth, preset.iconStrokeWidth, base.iconStrokeWidth),
+    indicatorColor: tStr(u.indicatorColor, preset.indicatorColor, base.indicatorColor),
+    radius: tNum(u.radius, preset.radius, base.radius),
+    paddingX: tNum(u.paddingX, preset.paddingX, base.paddingX),
+    paddingY: tNum(u.paddingY, preset.paddingY, base.paddingY),
+    heightScale: tNum(u.heightScale, preset.heightScale, base.heightScale),
+    shadowIntensity: tNum(u.shadowIntensity, preset.shadowIntensity, base.shadowIntensity),
+    key: isDefault ? '' : themeKey(presetName, u),
+    isDefault: isDefault
+  }
+}
+
+/**
+ * 构建圆角矩形路径（等价 roundRect；iOS 蒸汽模式 canvas 无 roundRect，用 arcTo 手写）。
+ * 只建路径不填充/描边，调用方随后 fill()/stroke()/clip()。
+ * 数值保护：任一参数非有限、或 w/h<=0 直接跳过；r 钳到 [0, min(w,h)/2]。
+ */
+export function roundRectPath(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
+  if (!isFin(x) || !isFin(y) || !isFin(w) || !isFin(h) || !isFin(r)) return
+  if (w <= 0.0 || h <= 0.0) return
+  let rr = r
+  const maxR = Math.min(w, h) / 2.0
+  if (rr > maxR) rr = maxR
+  if (rr < 0.0) rr = 0.0
+  // 圆角用三次贝塞尔逼近（kappa≈0.5522847，径向误差 <0.03%，肉眼与圆弧一致）。
+  // 目的：绕开 iOS 蒸汽模式原生 GPath::Arc/ArcTo —— ArcTo 在部分几何下会算出
+  // 非有限角度并在 NormalizeAngles 断言，导致渲染线程 SIGABRT。
+  const k = 0.5522847498307936 * rr
+  ctx.beginPath()
+  ctx.moveTo(x + rr, y)
+  ctx.lineTo(x + w - rr, y)
+  ctx.bezierCurveTo(x + w - rr + k, y, x + w, y + rr - k, x + w, y + rr)
+  ctx.lineTo(x + w, y + h - rr)
+  ctx.bezierCurveTo(x + w, y + h - rr + k, x + w - rr + k, y + h, x + w - rr, y + h)
+  ctx.lineTo(x + rr, y + h)
+  ctx.bezierCurveTo(x + rr - k, y + h, x, y + h - rr + k, x, y + h - rr)
+  ctx.lineTo(x, y + rr)
+  ctx.bezierCurveTo(x, y + rr - k, x + rr - k, y, x + rr, y)
+  ctx.closePath()
+}

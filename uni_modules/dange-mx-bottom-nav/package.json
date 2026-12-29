@@ -1,0 +1,79 @@
+{
+  "id": "dange-mx-bottom-nav",
+  "displayName": "MX Bottom Nav",
+  "version": "1.0.0",
+  "description": "uni-app x 蒸汽模式 canvas 自绘底部导航，10 款动效 variant，零图片零依赖",
+  "keywords": [
+    "底部导航",
+    "tabbar",
+    "canvas",
+    "蒸汽模式",
+    "uni-app x"
+  ],
+  "repository": "github:WuNai-hub/motion-nav-x",
+  "engines": {
+    "HBuilderX": "^5.39.0",
+    "uni-app": "^4.1.0",
+    "uni-app-x": "^5.39.0"
+  },
+  "dcloudext": {
+    "category": [
+      "前端组件",
+      "通用组件"
+    ],
+    "type": "component-uvue",
+    "sale": {
+      "regular": {
+        "price": "0.00"
+      },
+      "sourcecode": {
+        "price": "0.00"
+      }
+    },
+    "contact": {
+      "qq": ""
+    },
+    "declaration": {
+      "ads": "无",
+      "data": "插件不采集任何数据，不访问网络",
+      "permissions": "无"
+    },
+    "vapor": "√",
+    "npmurl": ""
+  },
+  "uni_modules": {
+    "dependencies": [],
+    "platforms": {
+      "client": {
+        "uni-app-x": {
+          "web": {
+            "safari": "-",
+            "chrome": "-"
+          },
+          "app": {
+            "android": {
+              "minVersion": "5.0",
+              "extVersion": "1.0.0"
+            },
+            "ios": {
+              "minVersion": "12.0",
+              "extVersion": "1.0.0"
+            },
+            "harmony": "x"
+          },
+          "mp": {
+            "weixin": "x"
+          }
+        }
+      }
+    },
+    "treeShaking": {
+      "app": {
+        "android": true,
+        "ios": true,
+        "harmony": false
+      },
+      "web": false
+    }
+  }
+}

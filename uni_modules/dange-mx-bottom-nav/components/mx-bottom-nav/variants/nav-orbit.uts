@@ -1,0 +1,539 @@
+/**
+ * 款 06 · 环轨居中（orbit）
+ *
+ * 以及 30fps 原始帧 raw k283–306（实测：图标像传送带**始终向左**滑，每步 1 格；跨 2 格也是连滑 2 格）。
+ *
+ * 逻辑画布 960×276：
+ * - x 向按原像素宽度等比（外壳 x 81.5..877.5，796×190，r=95，居中 479.5）；
+ * - y 向上偏移 Y_OFF = 225：外壳 y 248.5..438.5 → 逻辑 23.5..213.5；中央方块 x 408..551, y 269..414 → 44..189；
+ *   方块内图标 cy 320 → 95，标签 cy 383.5 → 158.5；内环图标 cy 345 → 120；圆点 y 476.5 → 251.5。
+ *
+ * 环形轨道规则：5 个图标按索引成环，槽位偏移 p ∈ {-2,-1,0,1,2}（p=0 居中在方块内带标签）。
+ * 切换 from→to 时整条传送带向左滑 steps = (from - to + 5) % 5 格（1..4 格，主时长 240ms）。
+ */
+
+import { MXNavFrame, MXNavItem, MXNavVariantSpec, ResolvedTheme } from '../nav-types.uts'
+import { clamp01, clamp, lerp, easeInOutSine, lerpColor, resolveSlots, paddedSlots, roundRectPath } from '../nav-math.uts'
+import { drawNavIcon, navIconNaturalSize } from '../nav-icons.uts'
+
+const Y_OFF = 225.0
+
+const BAR_X = 81.5
+const BAR_Y = 248.5 - Y_OFF
+const BAR_W = 796.0
+const BAR_H = 190.0
+const BAR_R = 95.0
+const CX = 479.5
+
+const BODY_X = 91.5
+const BODY_Y = 259.5 - Y_OFF
+const BODY_W = 776.0
+const BODY_H = 168.0
+const BODY_R = 84.0
+
+const TILE_X = 408.0
+const TILE_Y = 269.0 - Y_OFF
+const TILE_W = 144.0
+const TILE_H = 146.0
+const TILE_R = 45.0
+
+const ICON_CY_TILE = 320.0 - Y_OFF
+const LABEL_CY = 383.5 - Y_OFF
+const ICON_CY_RING = 345.0 - Y_OFF
+const ICON_CY_OUTER = 347.0 - Y_OFF
+const ICON_BASE_TILE = 57.0
+const ICON_BASE_RING = 45.5
+const ICON_BASE_OUTER = 37.0
+
+const DOT_Y = 476.5 - Y_OFF
+const DOT_R = 3.5
+const DOT_GAP = 29.2
+const DOT_PILL_W = 26.0
+
+const X_NEAR = 161.5
+const X_FAR = 305.5
+
+// ---------------------------------------------------------------- padding 生效的绘制几何
+// 默认 paddingX=paddingY=0 时下列变量恒等于上面的常量，绘制逐像素不变。
+let gBarX = BAR_X
+let gBarY = BAR_Y
+let gBarW = BAR_W
+let gBarH = BAR_H
+let gBodyX = BODY_X
+let gBodyY = BODY_Y
+let gBodyW = BODY_W
+let gBodyH = BODY_H
+let gTileY = TILE_Y
+let gTileH = TILE_H
+let gIconCyTile = ICON_CY_TILE
+let gIconCyRing = ICON_CY_RING
+let gIconCyOuter = ICON_CY_OUTER
+let gLabelCy = LABEL_CY
+let gDotY = DOT_Y
+
+function beginOrbitFrame(theme: ResolvedTheme): void {
+  const px = theme.paddingX > 0 ? theme.paddingX : 0.0
+  const py = theme.paddingY > 0 ? theme.paddingY : 0.0
+  gBarX = BAR_X + px
+  gBarY = BAR_Y + py
+  gBarW = BAR_W - 2.0 * px
+  gBarH = BAR_H - 2.0 * py
+  gBodyX = BODY_X + px
+  gBodyY = BODY_Y + py
+  gBodyW = BODY_W - 2.0 * px
+  gBodyH = BODY_H - 2.0 * py
+  gTileY = TILE_Y + py
+  gTileH = TILE_H - 2.0 * py
+  gIconCyTile = ICON_CY_TILE + py
+  gIconCyRing = ICON_CY_RING + py
+  gIconCyOuter = ICON_CY_OUTER + py
+  gLabelCy = LABEL_CY + py
+  gDotY = DOT_Y + py
+}
+
+const COLOR_TILE_ICON = '#221540'
+const COLOR_LABEL = '#241743'
+const COLOR_RING_ICON = '#d5d0e2'
+const COLOR_DOT = '#7f788c'
+const COLOR_DOT_ACTIVE = '#e7dcff'
+
+// ---- 逐帧颜色拼接消除：环图标颜色 LUT（深紫 → 浅灰紫），按 inBlend 查表 ----
+const RING_LUT_SIZE = 16
+const RING_LUT: string[] = []
+for (let i = 0; i < RING_LUT_SIZE; i++) {
+  RING_LUT.push(lerpColor(COLOR_TILE_ICON, COLOR_RING_ICON, i / (RING_LUT_SIZE - 1)))
+}
+const ringLutIndex = (t: number): number => {
+  return clamp(Math.round(clamp01(t) * (RING_LUT_SIZE - 1)), 0, RING_LUT_SIZE - 1)
+}
+
+/** 自定义主题环图标 LUT：activeColor → inactiveColor，按 key 缓存 */
+let gRingLutKey: string = ''
+let gRingLut: string[] = RING_LUT
+function ringLut(theme: ResolvedTheme): string[] {
+  if (theme.isDefault) return RING_LUT
+  if (gRingLutKey != theme.key) {
+    const out: string[] = []
+    for (let i = 0; i < RING_LUT_SIZE; i++) {
+      out.push(lerpColor(theme.activeColor, theme.inactiveColor, i / (RING_LUT_SIZE - 1)))
+    }
+    gRingLut = out
+    gRingLutKey = theme.key
+  }
+  return gRingLut
+}
+
+/** 标签字体串（按主题签名缓存） */
+let gFontCache: string = ''
+let gFontCacheKey: string = ''
+function labelFont(theme: ResolvedTheme): string {
+  if (gFontCacheKey != theme.key || gFontCache.length == 0) {
+    gFontCache = theme.fontWeight + ' ' + ('' + theme.fontSize) + 'px ' + theme.fontFamily
+    gFontCacheKey = theme.key
+  }
+  return gFontCache
+}
+
+/** 单项标签色覆盖：item.labelColor 优先，其次主题 labelActiveColor */
+function labelColorOf(item: MXNavItem, theme: ResolvedTheme): string {
+  if (item.labelColor != null) return item.labelColor
+  return theme.isDefault ? COLOR_LABEL : theme.labelActiveColor
+}
+
+// ---- 静态渐变缓存（默认路径 = 原常量精确值；自定义按 theme.key 重建）----
+let gShellCache: CanvasGradient | null = null
+let gRimCache: CanvasGradient | null = null
+let gBodyCache: CanvasGradient | null = null
+let gLeftCache: CanvasGradient | null = null
+let gRightCache: CanvasGradient | null = null
+let gInnerCache: CanvasGradient | null = null
+
+type TileGrads = { main: CanvasGradient, top: CanvasGradient, bot: CanvasGradient }
+
+/** 自定义主题全套渐变（一次构建、跨帧复用；key 变化时重建） */
+type OrbitGrads = {
+  shell: CanvasGradient
+  rim: CanvasGradient
+  body: CanvasGradient
+  inner: CanvasGradient
+  tileMain: CanvasGradient
+  tileTop: CanvasGradient
+  tileBot: CanvasGradient
+}
+let gCustomKey: string = ''
+let gCustom: OrbitGrads | null = null
+
+function ensureOrbitCustom(ctx: CanvasRenderingContext2D, theme: ResolvedTheme): OrbitGrads {
+  if (gCustom != null && gCustomKey == theme.key) return gCustom
+  const barFrom = theme.barColorFrom
+  const barTo = theme.barColorTo
+  // 外壳竖渐变
+  const shell = ctx.createLinearGradient(0.0, gBarY, 0.0, gBarY + gBarH)
+  shell.addColorStop(0.0, barFrom)
+  shell.addColorStop(0.45, lerpColor(barFrom, barTo, 0.45))
+  shell.addColorStop(1.0, barTo)
+  // 外沿亮线：由条体色派生
+  const rimBase = lerpColor(theme.barColor, '#ffffff', 0.35)
+  const rim = ctx.createLinearGradient(0.0, gBarY, 0.0, gBarY + gBarH)
+  rim.addColorStop(0.0, rimBase)
+  rim.addColorStop(0.35, lerpColor(rimBase, '#000000', 0.25))
+  rim.addColorStop(0.8, lerpColor(rimBase, '#000000', 0.5))
+  rim.addColorStop(1.0, lerpColor(rimBase, '#000000', 0.8))
+  // 内体
+  const body = ctx.createLinearGradient(0.0, gBodyY, 0.0, gBodyY + gBodyH)
+  body.addColorStop(0.0, lerpColor(barFrom, '#ffffff', 0.06))
+  body.addColorStop(0.14, lerpColor(barFrom, '#ffffff', 0.14))
+  body.addColorStop(0.5, lerpColor(lerpColor(barFrom, barTo, 0.5), '#ffffff', 0.08))
+  body.addColorStop(0.86, lerpColor(barTo, '#ffffff', 0.04))
+  body.addColorStop(1.0, barTo)
+  // 内体边界细线：由选中主色派生
+  const inner = ctx.createLinearGradient(0.0, gBodyY, 0.0, gBodyY + gBodyH)
+  inner.addColorStop(0.0, lerpColor(theme.activeColor, '#ffffff', 0.45))
+  inner.addColorStop(0.5, lerpColor(theme.activeColor, '#000000', 0.15))
+  inner.addColorStop(1.0, lerpColor(theme.activeColor, '#000000', 0.35))
+  // 中央方块：由选中主色向白派生薰衣草层次
+  const c = theme.activeColor
+  const tileMain = ctx.createLinearGradient(TILE_X, gTileY, TILE_X + TILE_W, gTileY + gTileH)
+  tileMain.addColorStop(0.0, lerpColor(c, '#ffffff', 0.78))
+  tileMain.addColorStop(0.5, lerpColor(c, '#ffffff', 0.55))
+  tileMain.addColorStop(1.0, lerpColor(c, '#ffffff', 0.30))
+  const tileTop = ctx.createLinearGradient(0.0, gTileY, 0.0, gTileY + 40.0)
+  tileTop.addColorStop(0.0, 'rgba(255,255,255,0.62)')
+  tileTop.addColorStop(1.0, 'rgba(255,255,255,0.0)')
+  const tileBot = ctx.createLinearGradient(0.0, gTileY + gTileH - 46.0, 0.0, gTileY + gTileH)
+  tileBot.addColorStop(0.0, 'rgba(140,120,190,0.0)')
+  tileBot.addColorStop(1.0, 'rgba(120,100,170,0.28)')
+  gCustom = { shell: shell, rim: rim, body: body, inner: inner, tileMain: tileMain, tileTop: tileTop, tileBot: tileBot }
+  gCustomKey = theme.key
+  return gCustom
+}
+
+function shellGradient(ctx: CanvasRenderingContext2D, theme: ResolvedTheme): CanvasGradient {
+  if (theme.isDefault) {
+    if (gShellCache == null) {
+      const g = ctx.createLinearGradient(0.0, BAR_Y, 0.0, BAR_Y + BAR_H)
+      g.addColorStop(0.0, '#2b2834')
+      g.addColorStop(0.45, '#221f2b')
+      g.addColorStop(1.0, '#15131c')
+      gShellCache = g
+    }
+    return gShellCache
+  }
+  return ensureOrbitCustom(ctx, theme).shell
+}
+
+function rimGradient(ctx: CanvasRenderingContext2D, theme: ResolvedTheme): CanvasGradient {
+  if (theme.isDefault) {
+    if (gRimCache == null) {
+      const g = ctx.createLinearGradient(0.0, BAR_Y, 0.0, BAR_Y + BAR_H)
+      g.addColorStop(0.0, 'rgba(132,124,156,1.0)')
+      g.addColorStop(0.35, 'rgba(82,80,98,0.62)')
+      g.addColorStop(0.8, 'rgba(52,51,63,0.55)')
+      g.addColorStop(1.0, 'rgba(16,13,22,0.95)')
+      gRimCache = g
+    }
+    return gRimCache
+  }
+  return ensureOrbitCustom(ctx, theme).rim
+}
+
+function bodyGradient(ctx: CanvasRenderingContext2D, theme: ResolvedTheme): CanvasGradient {
+  if (theme.isDefault) {
+    if (gBodyCache == null) {
+      const g = ctx.createLinearGradient(0.0, BODY_Y, 0.0, BODY_Y + BODY_H)
+      g.addColorStop(0.0, '#252134')
+      g.addColorStop(0.14, '#322e40')
+      g.addColorStop(0.5, '#2a2634')
+      g.addColorStop(0.86, '#2c2837')
+      g.addColorStop(1.0, '#211e2b')
+      gBodyCache = g
+    }
+    return gBodyCache
+  }
+  return ensureOrbitCustom(ctx, theme).body
+}
+
+function leftShadeGradient(ctx: CanvasRenderingContext2D): CanvasGradient {
+  if (gLeftCache == null) {
+    const g = ctx.createLinearGradient(BODY_X, 0.0, BODY_X + 230.0, 0.0)
+    g.addColorStop(0.0, 'rgba(20,19,27,0.85)')
+    g.addColorStop(1.0, 'rgba(20,19,27,0.0)')
+    gLeftCache = g
+  }
+  return gLeftCache
+}
+
+function rightShadeGradient(ctx: CanvasRenderingContext2D): CanvasGradient {
+  if (gRightCache == null) {
+    const g = ctx.createLinearGradient(BODY_X + BODY_W, 0.0, BODY_X + BODY_W - 230.0, 0.0)
+    g.addColorStop(0.0, 'rgba(20,19,27,0.85)')
+    g.addColorStop(1.0, 'rgba(20,19,27,0.0)')
+    gRightCache = g
+  }
+  return gRightCache
+}
+
+function innerEdgeGradient(ctx: CanvasRenderingContext2D, theme: ResolvedTheme): CanvasGradient {
+  if (theme.isDefault) {
+    if (gInnerCache == null) {
+      const g = ctx.createLinearGradient(0.0, BODY_Y, 0.0, BODY_Y + BODY_H)
+      g.addColorStop(0.0, 'rgba(96,88,116,0.75)')
+      g.addColorStop(0.5, 'rgba(60,55,78,0.35)')
+      g.addColorStop(1.0, 'rgba(70,64,92,0.5)')
+      gInnerCache = g
+    }
+    return gInnerCache
+  }
+  return ensureOrbitCustom(ctx, theme).inner
+}
+
+// 中央方块渐变（默认 3 个常量精确值；自定义由 activeColor 派生）
+let gTileCache: TileGrads | null = null
+function tileGradients(ctx: CanvasRenderingContext2D, theme: ResolvedTheme): TileGrads {
+  if (theme.isDefault) {
+    if (gTileCache == null) {
+      const gTile = ctx.createLinearGradient(TILE_X, TILE_Y, TILE_X + TILE_W, TILE_Y + TILE_H)
+      gTile.addColorStop(0.0, '#f3eaff')
+      gTile.addColorStop(0.5, '#dccff8')
+      gTile.addColorStop(1.0, '#b7a7dd')
+      const gTop = ctx.createLinearGradient(0.0, TILE_Y, 0.0, TILE_Y + 40.0)
+      gTop.addColorStop(0.0, 'rgba(255,255,255,0.62)')
+      gTop.addColorStop(1.0, 'rgba(255,255,255,0.0)')
+      const gBot = ctx.createLinearGradient(0.0, TILE_Y + TILE_H - 46.0, 0.0, TILE_Y + TILE_H)
+      gBot.addColorStop(0.0, 'rgba(140,120,190,0.0)')
+      gBot.addColorStop(1.0, 'rgba(120,100,170,0.28)')
+      gTileCache = { main: gTile, top: gTop, bot: gBot }
+    }
+    return gTileCache
+  }
+  const c = ensureOrbitCustom(ctx, theme)
+  return { main: c.tileMain, top: c.tileTop, bot: c.tileBot }
+}
+
+/** 每个 item 的可见环偏移（跨帧复用的桶，避免每帧分配） */
+const VIS_W: number[][] = []
+
+export const SPEC_ORBIT: MXNavVariantSpec = {
+  width: 960.0,
+  height: 276.0,
+  // p=0 居中 479.5；±1 → 318 / 641；±2 → 174 / 785（推导自与中心的偏移量，供点击命中用）
+  slots: [174.0, 318.0, 479.5, 641.0, 785.0],
+  duration: 430.0,
+  hitTop: 20.0,
+  hitBottom: 220.0,
+  glass: false,
+  glassLeft: 0.0,
+  glassTop: 0.0,
+  glassWidth: 0.0,
+  glassHeight: 0.0,
+  glassRadius: 0.0,
+  glassBlur: 0.0,
+  glassColor: '',
+  glassBorder: ''
+}
+
+/**
+ * 环偏移 p → 屏幕 x。
+ * 中心附近被压缩（按原始帧实测：|p|=0.5 时图标只离中心约 ±52px，两个图标并排落在 144 宽的方块内），
+ * 之后 |p|=1 → ±161.5、|p|=2 → ±305.5。
+ */
+function ringX(p: number): number {
+  const a = Math.abs(p)
+  const s = p >= 0.0 ? 1.0 : -1.0
+  if (a <= 0.5) return CX + s * a * 103.4
+  if (a <= 1.0) return CX + s * (51.7 + (a - 0.5) * 219.6)
+  if (a <= 2.0) return CX + s * (X_NEAR + (a - 1.0) * (X_FAR - X_NEAR))
+  return CX + s * (X_FAR + (a - 2.0) * (X_FAR - X_NEAR))
+}
+
+/** 把索引差 wrap 到 [-2, 2] */
+function wrapOffset(diff: number): number {
+  let d = diff % 5
+  if (d < 0) d += 5
+  if (d > 2) d -= 5
+  return d
+}
+
+/** 画外壳（外亮线 + 壳带 + 内亮线）、内体渐变 + 两端暗角 */
+function drawBar(ctx: CanvasRenderingContext2D, theme: ResolvedTheme): void {
+  const shellR = theme.isDefault ? BAR_R : Math.min(theme.radius, gBarW * 0.5)
+  const bodyR = theme.isDefault ? BODY_R : Math.min(theme.radius * (BODY_R / BAR_R), gBodyW * 0.5)
+  // 外壳外圈
+  roundRectPath(ctx, gBarX, gBarY, gBarW, gBarH, shellR)
+  ctx.fillStyle = shellGradient(ctx, theme)
+  ctx.fill()
+
+  // 最外 1.5px 亮线（顶亮、底近黑）
+  roundRectPath(ctx, gBarX + 0.8, gBarY + 0.8, gBarW - 1.6, gBarH - 1.6, shellR - 0.8)
+  ctx.lineWidth = 1.5
+  ctx.strokeStyle = rimGradient(ctx, theme)
+  ctx.stroke()
+
+  // 内体
+  roundRectPath(ctx, gBodyX, gBodyY, gBodyW, gBodyH, bodyR)
+  ctx.fillStyle = bodyGradient(ctx, theme)
+  ctx.fill()
+
+  // 两端暗角
+  ctx.save()
+  roundRectPath(ctx, gBodyX, gBodyY, gBodyW, gBodyH, bodyR)
+  ctx.clip()
+  ctx.fillStyle = leftShadeGradient(ctx)
+  ctx.fillRect(gBodyX, gBodyY, 230.0, gBodyH)
+  ctx.fillStyle = rightShadeGradient(ctx)
+  ctx.fillRect(gBodyX + gBodyW - 230.0, gBodyY, 230.0, gBodyH)
+  ctx.restore()
+
+  // 内体边界细亮线（顶亮底暗）
+  roundRectPath(ctx, gBodyX + 0.8, gBodyY + 0.8, gBodyW - 1.6, gBodyH - 1.6, bodyR - 0.8)
+  ctx.lineWidth = 1.4
+  ctx.strokeStyle = innerEdgeGradient(ctx, theme)
+  ctx.stroke()
+}
+
+/** 中央方块（固定不动） */
+function drawTile(ctx: CanvasRenderingContext2D, theme: ResolvedTheme): void {
+  const grads = tileGradients(ctx, theme)
+  const tileR = theme.isDefault ? TILE_R : Math.min(theme.radius * (TILE_R / BAR_R), TILE_W * 0.5)
+  roundRectPath(ctx, TILE_X, gTileY, TILE_W, gTileH, tileR)
+  ctx.fillStyle = grads.main
+  ctx.fill()
+
+  // 顶缘亮白高光
+  ctx.save()
+  roundRectPath(ctx, TILE_X, gTileY, TILE_W, gTileH, tileR)
+  ctx.clip()
+  ctx.fillStyle = grads.top
+  ctx.fillRect(TILE_X, gTileY, TILE_W, 40.0)
+  // 底部略暗
+  ctx.fillStyle = grads.bot
+  ctx.fillRect(TILE_X, gTileY + gTileH - 46.0, TILE_W, 46.0)
+  ctx.restore()
+
+  roundRectPath(ctx, TILE_X + 0.8, gTileY + 0.8, TILE_W - 1.6, gTileH - 1.6, tileR - 0.8)
+  ctx.lineWidth = 1.4
+  ctx.strokeStyle = 'rgba(255,255,255,0.55)'
+  ctx.stroke()
+}
+
+/** 画一个位于环偏移 w 处的图标（item.activeColor/color、iconSize 单项覆盖） */
+function drawRingIcon(ctx: CanvasRenderingContext2D, item: MXNavItem, w: number, theme: ResolvedTheme): void {
+  const a = Math.abs(w)
+  const x = ringX(w)
+  const sizeScale = theme.isDefault ? 1.0 : theme.iconSize / ICON_BASE_TILE
+  const swTile = theme.iconStrokeWidth
+  const swRing = theme.isDefault ? 4.5 : theme.iconStrokeWidth * (4.5 / 5.5)
+  const tileColor = item.activeColor != null ? item.activeColor : (theme.isDefault ? COLOR_TILE_ICON : theme.activeColor)
+  const ringColor = item.color != null ? item.color : (theme.isDefault ? COLOR_RING_ICON : theme.inactiveColor)
+  if (a <= 0.62) {
+    // 方块内：深色、放大
+    const size = navIconNaturalSize(item.icon, ICON_BASE_TILE * sizeScale)
+    drawNavIcon(ctx, item.icon, x, gIconCyTile, size, tileColor, swTile)
+    return
+  }
+  if (a >= 2.45) return
+
+  // 离开方块/进入方块过渡：颜色、尺寸、y 随 |w| 0.62→0.88 过渡
+  const inBlend = clamp01((a - 0.62) / 0.26)
+  const ringK = clamp01((a - 1.0) / 1.0)
+  const size = lerp(lerp(ICON_BASE_TILE, ICON_BASE_RING, inBlend), ICON_BASE_OUTER, ringK) * sizeScale
+  const cy = lerp(lerp(gIconCyTile, gIconCyRing, inBlend), gIconCyOuter, ringK)
+  let alpha = 1.0
+  if (a > 1.8) {
+    alpha = clamp01(1.0 - (a - 1.8) / 0.65)
+  }
+  alpha *= 1.0 - 0.6 * ringK
+  ctx.globalAlpha = alpha
+  const color = (item.color != null || item.activeColor != null)
+    ? lerpColor(tileColor, ringColor, inBlend)
+    : ringLut(theme)[ringLutIndex(inBlend)]
+  drawNavIcon(ctx, item.icon, x, cy, navIconNaturalSize(item.icon, size), color, lerp(swTile, swRing, inBlend))
+  ctx.globalAlpha = 1.0
+}
+
+export function drawOrbit(ctx: CanvasRenderingContext2D, frame: MXNavFrame): void {
+  const items = frame.items
+  const count = items.length
+  if (count <= 0) return
+
+  const active = clamp(frame.activeIndex, 0, count - 1)
+  const prevRaw = clamp(frame.prevIndex, 0, count - 1)
+  const p = clamp01(frame.progress)
+  const rest = p >= 1.0 || prevRaw == active
+  const from = rest ? active : prevRaw
+  const to = active
+  const theme = frame.theme
+  beginOrbitFrame(theme)
+
+  // 传送带向左滑的格数：steps ∈ [1, count-1]；静止为 0
+  let steps = 0
+  if (!rest) {
+    steps = (from - to + count * 2) % count
+    if (steps == 0) steps = count
+  }
+  const qTotal = steps * p
+
+  // ---- 1. 外壳 / 内体
+  drawBar(ctx, theme)
+
+  // ---- 2. 图标（裁剪到内体圆角内；方块内深色图标也要盖在方块上，所以先方块后图标）
+  drawTile(ctx, theme)
+
+  // 每个 item 的可见环偏移只计算一次（图标 + 标签两遍共用；原实现两遍重复 wrapOffset/取模）
+  while (VIS_W.length < count) {
+    VIS_W.push([])
+  }
+  for (let i = 0; i < count; i++) {
+    const fromOff = wrapOffset(i - from)
+    const pRaw = fromOff - qTotal
+    const list = VIS_W[i]
+    list.length = 0
+    // 把连续偏移按环长 count 折回可见范围 [-2.45, 2.45]；可能同时有两份（跨边界回绕）
+    const mLo = Math.ceil((-2.45 - pRaw) / count)
+    const mHi = Math.floor((2.45 - pRaw) / count)
+    for (let m = mLo; m <= mHi; m++) {
+      list.push(pRaw + count * m)
+    }
+  }
+
+  for (let i = 0; i < count; i++) {
+    const ws = VIS_W[i]
+    for (let j = 0; j < ws.length; j++) {
+      drawRingIcon(ctx, items[i], ws[j], theme)
+    }
+  }
+
+  // ---- 3. 标签：对靠近中心的图标按 |w| 淡出/淡入（并排双图标时自然交叉淡出）
+  ctx.font = labelFont(theme)
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  for (let i = 0; i < count; i++) {
+    const ws = VIS_W[i]
+    for (let j = 0; j < ws.length; j++) {
+      const a = Math.abs(ws[j])
+      if (a < 0.36) {
+        ctx.globalAlpha = clamp01(1.0 - a / 0.36)
+        ctx.fillStyle = labelColorOf(items[i], theme)
+        ctx.fillText(items[i].label, CX, gLabelCy)
+      }
+    }
+  }
+  ctx.globalAlpha = 1.0
+
+  // ---- 4. 圆点指示器（条下方；默认 inactive/activate 为原常量，自定义由 indicatorColor 派生）
+  const dotInactive = theme.isDefault ? COLOR_DOT : lerpColor(theme.indicatorColor, '#000000', 0.45)
+  const dotActive = theme.isDefault ? COLOR_DOT_ACTIVE : theme.indicatorColor
+  const qDot = rest ? 1.0 : p
+  const half = (count - 1) * 0.5
+  const pillX = lerp(CX + (from - half) * DOT_GAP, CX + (to - half) * DOT_GAP, qDot)
+  for (let i = 0; i < count; i++) {
+    const x = CX + (i - half) * DOT_GAP
+    ctx.beginPath()
+    ctx.arc(x, gDotY, DOT_R, 0.0, Math.PI * 2.0, false)
+    ctx.fillStyle = dotInactive
+    ctx.fill()
+  }
+  roundRectPath(ctx, pillX - DOT_PILL_W * 0.5, gDotY - DOT_R, DOT_PILL_W, DOT_R * 2.0, DOT_R)
+  ctx.fillStyle = dotActive
+  ctx.fill()
+}

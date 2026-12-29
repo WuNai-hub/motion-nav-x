@@ -1,0 +1,46 @@
+{
+	"pages": [ //pages数组中第一项表示应用启动页，参考：https://doc.dcloud.net.cn/uni-app-x/collocation/pagesjson.html
+		{
+			"path": "pages/index/index",
+			"style": {
+				"navigationStyle": "custom",
+				"navigationBarTitleText": "10 种底部导航 UI"
+			}
+		},
+		{
+			"path": "pages/tabbar/index",
+			"style": {
+				"navigationStyle": "custom",
+				"navigationBarTitleText": "Tabbar 切换演示"
+			}
+		},
+		{
+			"path": "pages/showcase/list",
+			"style": {
+				"navigationStyle": "custom",
+				"navigationBarTitleText": "10 款底部导航 · 使用场景"
+			}
+		},
+		{
+			"path": "pages/showcase/scene",
+			"style": {
+				"navigationStyle": "custom",
+				"navigationBarTitleText": "使用场景"
+			}
+		},
+		{
+			"path": "pages/showcase/detail",
+			"style": {
+				"navigationStyle": "custom",
+				"navigationBarTitleText": "详情页"
+			}
+		}
+	],
+	"globalStyle": {
+		"navigationBarTextStyle": "black",
+		"navigationBarTitleText": "uni-app x",
+		"navigationBarBackgroundColor": "#F8F8F8",
+		"backgroundColor": "#F8F8F8"
+	},
+	"uniIdRouter": {}
+}

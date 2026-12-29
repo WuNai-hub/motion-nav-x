@@ -1,0 +1,384 @@
+/**
+ * 款 10 · 墨滴相连（ink）
+ *
+ * 以及 30fps 原始帧 raw k526–558（实测：头瓣先行、尾瓣滞后约 1.8 槽；长距时墨滴拉成长条，腰宽 14–18px）。
+ *
+ * 逻辑画布 960×244：
+ * - x 向按原像素宽度等比（条 x 84..876，792×161，r=80.5，居中 480）；
+ * - y 向上偏移 Y_OFF = 225：条 y 257..418 → 逻辑 32..193；墨圆 d=130（r=65）静止圆心 (槽 cx, 338.5) → 113.5；
+ *   未选中图标 cy 337.5 → 112.5；墨圆内图标 cy 320 → 95（上移 17.5）。
+ *
+ * 墨形：两圆 + 收腰颈部，用「沿连线的一串重叠圆」拼出带内凹腰线的墨滴（圆半径按 sin 曲线在中段下陷），
+ * 不需要任何滤镜。两个瓣都带着图标一起跑：被墨覆盖的图标变白、放大 1.15×、上移 17.5px。
+ *
+ * 动效：每步约 36ms；头瓣 T_head 到达终点，尾瓣滞后再追上来，最后约 90–140ms 拖尾被主圆吸收。
+ */
+
+import { MXNavFrame, MXNavItem, MXNavVariantSpec, ResolvedTheme } from '../nav-types.uts'
+import { clamp01, clamp, lerp, easeInOutSine, lerpColor, resolveSlots, paddedSlots, roundRectPath } from '../nav-math.uts'
+import { drawNavIcon, navIconNaturalSize } from '../nav-icons.uts'
+
+const Y_OFF = 225.0
+
+const BAR_X = 84.0
+const BAR_Y = 257.0 - Y_OFF
+const BAR_W = 792.0
+const BAR_H = 161.0
+const BAR_R = 80.5
+const MID_X = 480.0
+
+const INK_CY = 338.5 - Y_OFF
+const INK_R = 65.0
+const ICON_CY = 337.5 - Y_OFF
+const ICON_CY_SEL = 320.0 - Y_OFF
+const ICON_BASE = 52.0
+
+// ---------------------------------------------------------------- padding 生效的绘制几何
+// 默认 paddingX=paddingY=0 时下列变量恒等于上面的常量，绘制逐像素不变。
+let gBarX = BAR_X
+let gBarY = BAR_Y
+let gBarW = BAR_W
+let gBarH = BAR_H
+let gInkCY = INK_CY
+let gIconCY = ICON_CY
+let gIconCYSel = ICON_CY_SEL
+
+function beginInkFrame(theme: ResolvedTheme): void {
+  const px = theme.paddingX > 0 ? theme.paddingX : 0.0
+  const py = theme.paddingY > 0 ? theme.paddingY : 0.0
+  gBarX = BAR_X + px
+  gBarY = BAR_Y + py
+  gBarW = BAR_W - 2.0 * px
+  gBarH = BAR_H - 2.0 * py
+  gInkCY = INK_CY + py
+  gIconCY = ICON_CY + py
+  gIconCYSel = ICON_CY_SEL + py
+}
+
+const COLOR_ICON = '#191b26'
+const COLOR_ICON_SEL = '#ffffff'
+
+const STEP_MS = 36.0
+const NECK_MIN = 15.0
+
+export const SPEC_INK: MXNavVariantSpec = {
+  width: 960.0,
+  height: 244.0,
+  slots: [174.0, 326.5, 479.5, 632.5, 785.0],
+  duration: 360.0,
+  hitTop: 26.0,
+  hitBottom: 198.0,
+  glass: false,
+  glassLeft: 0.0,
+  glassTop: 0.0,
+  glassWidth: 0.0,
+  glassHeight: 0.0,
+  glassRadius: 0.0,
+  glassBlur: 0.0,
+  glassColor: '',
+  glassBorder: ''
+}
+
+/** 条投影（白色胶囊下方柔影；21 层 → 13 层，alpha 补偿保持观感） */
+function drawBarShadow(ctx: CanvasRenderingContext2D, theme: ResolvedTheme): void {
+  const k = theme.shadowIntensity
+  if (k <= 0.0) return
+  const py = theme.isDefault ? 0.0 : (theme.paddingY > 0 ? theme.paddingY : 0.0)
+  ctx.save()
+  if (py != 0.0) ctx.translate(0.0, py)
+  const cStyle = k == 1.0 ? 'rgba(60,60,72,0.015)' : scaleRgbaAlpha('rgba(60,60,72,0.015)', k)
+  const aStyle = k == 1.0 ? 'rgba(60,60,72,0.021)' : scaleRgbaAlpha('rgba(60,60,72,0.021)', k)
+  const cLayers = 5
+  for (let i = 0; i < cLayers; i++) {
+    const r = 1.5 + 9.0 * i / (cLayers - 1)
+    const xs = r * 2.0
+    const h = 12.0 + r * 1.2
+    const bottom = BAR_Y + BAR_H + 2.0 + r
+    roundRectPath(ctx, gBarX + 28.0 - xs, bottom - h, gBarW - 56.0 + 2.0 * xs, h, 8.0 + r * 0.4)
+    ctx.fillStyle = cStyle
+    ctx.fill()
+  }
+  const aLayers = 8
+  for (let i = 0; i < aLayers; i++) {
+    const r = 3.0 + 34.0 * Math.pow(i / (aLayers - 1), 1.5)
+    const xs = r * 4.0
+    const h = 22.0 + r * 1.3
+    const bottom = BAR_Y + BAR_H + 6.0 + r
+    roundRectPath(ctx, MID_X - 110.0 - xs, bottom - h, 220.0 + 2.0 * xs, h, 16.0 + r * 0.45)
+    ctx.fillStyle = aStyle
+    ctx.fill()
+  }
+  ctx.restore()
+}
+
+function scaleRgbaAlpha(s: string, k: number): string {
+  if (k == 1.0) return s
+  const i = s.lastIndexOf(',')
+  const j = s.lastIndexOf(')')
+  if (i < 0 || j < 0 || j <= i) return s
+  const a = parseFloat(s.substring(i + 1, j)) * k
+  return s.substring(0, i + 1) + ('' + a) + ')'
+}
+
+// 静态渐变缓存（默认路径精确值；自定义按 theme.key）
+let gBarCache: CanvasGradient | null = null
+let gRestCache: CanvasGradient | null = null
+let gBarC: CanvasGradient | null = null
+let gRestC: CanvasGradient | null = null
+let gCustomKey: string = ''
+
+function ensureInkCustom(ctx: CanvasRenderingContext2D, theme: ResolvedTheme): void {
+  if (gCustomKey == theme.key && gBarC != null && gRestC != null) return
+  const bar = ctx.createLinearGradient(0.0, gBarY, 0.0, gBarY + gBarH)
+  bar.addColorStop(0.0, theme.barColorFrom)
+  bar.addColorStop(0.5, lerpColor(theme.barColorFrom, theme.barColorTo, 0.5))
+  bar.addColorStop(1.0, theme.barColorTo)
+  const c = theme.activeColor
+  const rest = ctx.createLinearGradient(0.0, gInkCY - INK_R, 0.0, gInkCY + INK_R)
+  rest.addColorStop(0.0, lerpColor(c, '#ffffff', 0.18))
+  rest.addColorStop(0.26, lerpColor(c, '#000000', 0.10))
+  rest.addColorStop(0.6, lerpColor(c, '#000000', 0.42))
+  rest.addColorStop(1.0, lerpColor(c, '#000000', 0.62))
+  gBarC = bar
+  gRestC = rest
+  gCustomKey = theme.key
+}
+
+function barGradient(ctx: CanvasRenderingContext2D, theme: ResolvedTheme): CanvasGradient {
+  if (theme.isDefault) {
+    if (gBarCache == null) {
+      const g = ctx.createLinearGradient(0.0, BAR_Y, 0.0, BAR_Y + BAR_H)
+      g.addColorStop(0.0, '#ffffff')
+      g.addColorStop(0.5, '#fcfbfe')
+      g.addColorStop(1.0, '#f7f7f8')
+      gBarCache = g
+    }
+    return gBarCache
+  }
+  ensureInkCustom(ctx, theme)
+  return gBarC
+}
+
+/** 条本体：白色胶囊 + 竖向微渐变 */
+function drawBar(ctx: CanvasRenderingContext2D, theme: ResolvedTheme): void {
+  const r = theme.isDefault ? BAR_R : Math.min(theme.radius, gBarW * 0.5)
+  roundRectPath(ctx, gBarX, gBarY, gBarW, gBarH, r)
+  ctx.fillStyle = barGradient(ctx, theme)
+  ctx.fill()
+  roundRectPath(ctx, gBarX + 0.5, gBarY + 0.5, gBarW - 1.0, gBarH - 1.0, r - 0.5)
+  ctx.lineWidth = 1.0
+  ctx.strokeStyle = 'rgba(60,60,80,0.13)'
+  ctx.stroke()
+}
+
+/** 两瓣之间的颈部轮廓半径（在 s∈[0,1] 处）：两端为瓣半径，中段下陷到 waist */
+function neckRadiusAt(s: number, ra: number, rb: number, waist: number): number {
+  const base = lerp(ra, rb, s)
+  const mid = (ra + rb) * 0.5
+  let dip = mid - waist
+  if (dip < 0.0) dip = 0.0
+  return base - dip * Math.pow(Math.sin(Math.PI * s), 0.85)
+}
+
+/** 画墨滴（头瓣 + 尾瓣 + 重叠圆链颈部），返回腰参数以便图标覆盖判断 */
+function drawInkBlob(ctx: CanvasRenderingContext2D, tx: number, ty: number, rt: number, hx: number, hy: number, rh: number, theme: ResolvedTheme): void {
+  const d = Math.abs(hx - tx)
+  const minR = Math.min(rt, rh)
+
+  // 墨色竖向渐变（覆盖整体外接范围）；默认 4 停靠点精确值，自定义由 activeColor 派生
+  const topY = Math.min(ty - rt, hy - rh)
+  const botY = Math.max(ty + rt, hy + rh)
+  const g = ctx.createLinearGradient(0.0, topY, 0.0, botY)
+  if (theme.isDefault) {
+    g.addColorStop(0.0, '#33363a')
+    g.addColorStop(0.26, '#26282c')
+    g.addColorStop(0.6, '#191b20')
+    g.addColorStop(1.0, '#0a0c10')
+  } else {
+    const c = theme.activeColor
+    g.addColorStop(0.0, lerpColor(c, '#ffffff', 0.18))
+    g.addColorStop(0.26, lerpColor(c, '#000000', 0.10))
+    g.addColorStop(0.6, lerpColor(c, '#000000', 0.42))
+    g.addColorStop(1.0, lerpColor(c, '#000000', 0.62))
+  }
+  ctx.fillStyle = g
+
+  ctx.beginPath()
+  // 尾瓣
+  if (rt > 0.5) {
+    ctx.moveTo(tx + rt, ty)
+    ctx.arc(tx, ty, rt, 0.0, Math.PI * 2.0, false)
+  }
+  // 头瓣
+  if (rh > 0.5) {
+    ctx.moveTo(hx + rh, hy)
+    ctx.arc(hx, hy, rh, 0.0, Math.PI * 2.0, false)
+  }
+  // 颈部：沿尾→头连线撒重叠圆，半径中段下陷
+  if (d > 6.0 && rt > 1.0 && rh > 1.0) {
+    // 腰半宽：距离越大越细（长距 14–18，短距 30–45）
+    let waist = minR - (d / 300.0) * 42.0
+    if (waist < NECK_MIN) waist = NECK_MIN
+    if (waist > minR) waist = minR
+    // 颈部圆链降采样：步长 10px、上限 30（原 ceil(d/5) 最多 59 个 arc）
+    let pieces = Math.ceil(d / 10.0)
+    if (pieces > 30) pieces = 30
+    for (let i = 1; i < pieces; i++) {
+      const s = i / pieces
+      const r = neckRadiusAt(s, rt, rh, waist)
+      if (r <= 0.8) continue
+      const x = lerp(tx, hx, s)
+      const y = lerp(ty, hy, s)
+      ctx.moveTo(x + r, y)
+      ctx.arc(x, y, r, 0.0, Math.PI * 2.0, false)
+    }
+  }
+  ctx.fill('nonzero')
+}
+
+/** 墨滴在水平位置 x 处的半高（用于判断图标是否被墨覆盖）；不在墨内返回 0 */
+function inkCoverAt(x: number, tx: number, ty: number, rt: number, hx: number, hy: number, rh: number): number {
+  const d = Math.abs(hx - tx)
+  // 头/尾瓣
+  let best = 0.0
+  const dt = Math.abs(x - tx)
+  if (dt < rt) {
+    const v = Math.sqrt(rt * rt - dt * dt)
+    if (v > best) best = v
+  }
+  const dh = Math.abs(x - hx)
+  if (dh < rh) {
+    const v = Math.sqrt(rh * rh - dh * dh)
+    if (v > best) best = v
+  }
+  // 颈部
+  if (d > 6.0 && rt > 1.0 && rh > 1.0 && x > Math.min(tx, hx) && x < Math.max(tx, hx)) {
+    let waist = Math.min(rt, rh) - (d / 300.0) * 42.0
+    if (waist < NECK_MIN) waist = NECK_MIN
+    if (waist > Math.min(rt, rh)) waist = Math.min(rt, rh)
+    const s = (x - tx) / (hx - tx)
+    const r = neckRadiusAt(clamp01(s), rt, rh, waist)
+    const yMid = lerp(ty, hy, clamp01(s))
+    const dx = x - lerp(tx, hx, clamp01(s))
+    const hh = Math.sqrt(Math.max(0.0, r * r - dx * dx))
+    if (yMid - hh < gInkCY + 4.0 && yMid + hh > gInkCY - 4.0) {
+      // 图标中心高度 INK_CY 在墨内
+      if (hh > best) best = hh
+    }
+  }
+  return best
+}
+
+export function drawInk(ctx: CanvasRenderingContext2D, frame: MXNavFrame): void {
+  const items = frame.items
+  const count = items.length
+  if (count <= 0) return
+
+  const active = clamp(frame.activeIndex, 0, count - 1)
+  const prevRaw = clamp(frame.prevIndex, 0, count - 1)
+  const p = clamp01(frame.progress)
+  const rest = p >= 1.0 || prevRaw == active
+  const from = rest ? active : prevRaw
+  const to = active
+  const theme = frame.theme
+  beginInkFrame(theme)
+
+  const px = theme.paddingX > 0 ? theme.paddingX : 0.0
+  const slots = paddedSlots(resolveSlots(SPEC_INK.slots, count), px)
+  const fromX = slots[from]
+  const toX = slots[to]
+  const dir = toX >= fromX ? 1.0 : -1.0
+  const steps = Math.abs(to - from)
+  // 主行程时长与头/尾滞后时间（ms）
+  const tHead = Math.max(95.0, STEP_MS * steps + 12.0)
+  const lag = Math.min(72.0, tHead * 0.42)
+  const tailEnd = tHead + 70.0
+
+  const D = SPEC_INK.duration
+  const t = rest ? 0.0 : p * D
+
+  // ---- 头瓣 / 尾瓣位置与半径
+  let hx = toX
+  let tx = toX
+  let rh = INK_R
+  let rt = 0.0
+  let yH = gInkCY
+  let yT = gInkCY
+  if (!rest) {
+    // 头瓣：从起点到终点，前快后略缓（原式含 * 0.0 死代码，等效于线性 hu）
+    const hu = clamp01(t / tHead)
+    hx = lerp(fromX, toX, hu)
+    // 头瓣半径：行程中 65 → 52 左右，落位后回到 65（带极小过冲）
+    rh = INK_R - 13.0 * Math.sin(Math.PI * clamp01(hu))
+    if (t > tHead) {
+      rh = INK_R + 1.5 * Math.sin(Math.PI * clamp01((t - tHead) / 70.0))
+    }
+    // 尾瓣：滞后 lag 起步，tHead 之后继续追向终点并在尾部吸收阶段缩成 0
+    const tu = clamp01((t - lag) / (tailEnd - lag))
+    const tEase = easeInOutSine(tu)
+    tx = lerp(fromX, toX, tEase)
+    const shrink = 1.0 - clamp01((tu - 0.78) / 0.22)
+    rt = (INK_R - 13.0 * Math.sin(Math.PI * clamp01(tu))) * shrink
+    if (t < lag) {
+      // 起步前尾瓣还在原地，从静息半径开始膨出/收缩
+      tx = fromX
+      rt = INK_R - 11.0 * clamp01(t / lag)
+    }
+    // 头瓣先到终点后保持：尾瓣已到终点时（tu=1）左右一致
+    if (t > tHead) {
+      hx = toX
+    }
+    yH = gInkCY
+    yT = gInkCY
+  }
+
+  // ---- 1. 投影 + 条
+  drawBarShadow(ctx, theme)
+  drawBar(ctx, theme)
+
+  // ---- 2. 墨滴
+  if (rest) {
+    // 静止：单个正圆（d=130）；默认走原缓存精确渐变，自定义按 key
+    ctx.beginPath()
+    ctx.arc(toX, gInkCY, INK_R, 0.0, Math.PI * 2.0, false)
+    if (theme.isDefault) {
+      if (gRestCache == null) {
+        const g = ctx.createLinearGradient(0.0, INK_CY - INK_R, 0.0, INK_CY + INK_R)
+        g.addColorStop(0.0, '#33363a')
+        g.addColorStop(0.28, '#26282c')
+        g.addColorStop(0.62, '#191b20')
+        g.addColorStop(1.0, '#0a0c10')
+        gRestCache = g
+      }
+      ctx.fillStyle = gRestCache
+    } else {
+      ensureInkCustom(ctx, theme)
+      ctx.fillStyle = gRestC
+    }
+    ctx.fill()
+  } else {
+    drawInkBlob(ctx, tx, yT, rt, hx, yH, rh, theme)
+  }
+
+  // ---- 3. 图标（iconSize / 颜色支持主题与单项覆盖）
+  const swBase = theme.iconStrokeWidth
+  const swSel = theme.isDefault ? 5.5 : theme.iconStrokeWidth * (5.5 / 4.5)
+  for (let i = 0; i < count; i++) {
+    const ix = slots[i]
+    let k = 0.0
+    if (rest) {
+      k = i == to ? 1.0 : 0.0
+    } else {
+      const cover = inkCoverAt(ix, tx, yT, rt, hx, yH, rh)
+      // 图标中心被墨覆盖到即变白；边缘留 10px 过渡
+      k = clamp01((cover - 10.0) / 14.0)
+    }
+    const baseSize = items[i].iconSize != null ? items[i].iconSize : theme.iconSize
+    const iconCy = lerp(gIconCY, gIconCYSel, k)
+    const size = navIconNaturalSize(items[i].icon, lerp(baseSize, baseSize * 1.15, k))
+    const c0 = items[i].color != null ? items[i].color : (theme.isDefault ? COLOR_ICON : theme.inactiveColor)
+    const c1 = items[i].activeColor != null ? items[i].activeColor : (theme.isDefault ? COLOR_ICON_SEL : theme.activeColor)
+    const color = lerpColor(c0, c1, k)
+    drawNavIcon(ctx, items[i].icon, ix, iconCy, size, color, lerp(swBase, swSel, k))
+  }
+}

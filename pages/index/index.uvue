@@ -1,0 +1,627 @@
+<template>
+  <view class="page">
+    <view class="header" :style="headerStyle">
+      <text class="header-title">10 种底部导航 UI</text>
+      <text class="header-sub">{{ headerSub }}</text>
+    </view>
+
+    <!-- 单款全屏展台：?variant=expand（可叠加 &auto=1） -->
+    <view v-if="singleMode" class="single" :style="singleBgStyle">
+      <view class="single-stage">
+        <view v-if="singleIsLens" class="band" :style="bandASingleStyle"></view>
+        <view v-if="singleIsLens" class="band" :style="bandBSingleStyle"></view>
+        <view :style="navWrapStyle">
+          <mx-bottom-nav :variant="singleId" v-model="activeX" :motion="motionOn" :theme="singleTheme" :preset="preset" :items="singleItemsOrDefault" />
+        </view>
+      </view>
+      <view class="single-caption">
+        <text class="single-title" :style="singleCaptionStyle">{{ singleTitle }}</text>
+        <text class="single-sub" :style="singleCaptionStyle">当前选中：{{ activeLabel }}</text>
+        <text class="single-sub" :style="singleCaptionStyle">{{ singleHint }}</text>
+      </view>
+    </view>
+
+    <!-- Tabbar 切换演示入口（仅总览页显示） -->
+    <view v-if="!singleMode" class="entry" @click="goTabbar">
+      <view class="entry-main">
+        <text class="entry-title">Tabbar 切换演示</text>
+        <text class="entry-sub">点击底部导航，切换上方内容界面 →</text>
+      </view>
+      <text class="entry-arrow">→</text>
+    </view>
+
+    <!-- 10 款总览 -->
+    <scroll-view v-if="!singleMode" class="scroll" :scroll-top="jumpTop" @scroll="onScroll">
+      <view class="list">
+        <view v-for="(card, idx) in cards" :key="card.id" class="block" :style="card.bgStyle">
+          <view v-if="card.id == 'lens'" class="band" :style="bandACardStyle"></view>
+          <view v-if="card.id == 'lens'" class="band" :style="bandBCardStyle"></view>
+          <view class="stage" :style="cardStageStyle(card)">
+            <view class="stage-nav" :style="navWrapStyle">
+              <mx-bottom-nav v-if="isCardVisible(card.id)" :variant="card.id" v-model="card.activeKey" :motion="motionOn" :paused="scrolling" />
+            </view>
+          </view>
+          <view class="caption">
+            <text class="caption-title" :style="card.titleStyle">{{ card.no }} {{ card.name }}</text>
+            <text class="caption-sub" :style="card.subStyle">当前选中：{{ labelOf(card.activeKey) }}</text>
+          </view>
+        </view>
+        <view class="list-tail"></view>
+      </view>
+    </scroll-view>
+  </view>
+</template>
+
+<script setup lang="uts">
+  /**
+   * 10 种底部导航 UI 展台页（同时作为后续 9 款的验证页）。
+   *
+   * 页面参数（--pageQuery）：
+   * - variant=<id>：只显示该款全屏单展台（如 variant=expand），方便截图留存；
+   * - auto=1：每 1400ms 自动切到下一项（循环），用于截过渡帧；auto=<N>（N>1）可自定义周期毫秒数。
+   *
+   * 款型 id 约定：01 expand · 02 island · 03 line · 04 lens · 05 flip
+   *              06 orbit · 07 drawer · 08 spot · 09 split · 10 ink
+   */
+  import { MX_NAV_DEFAULT_ITEMS, MXNavItem, MXNavTheme } from '../../uni_modules/dange-mx-bottom-nav/components/mx-bottom-nav/nav-types.uts'
+  import { getVariantDisplayName, getVariantNo, getNavSpec } from '../../uni_modules/dange-mx-bottom-nav/components/mx-bottom-nav/nav-registry.uts'
+  import MxBottomNav from '../../uni_modules/dange-mx-bottom-nav/components/mx-bottom-nav/mx-bottom-nav.uvue'
+
+  type DemoCard = {
+    id: string
+    no: string
+    name: string
+    bgStyle: string
+    stageStyle: string
+    titleStyle: string
+    subStyle: string
+    dark: boolean
+    activeKey: string
+    padTop: number
+    padBottom: number
+    navH: number
+    top: number
+  }
+
+  function makeCard(id: string, no: string, name: string, gradient: string, dark: boolean, padTop: number, padBottom: number): DemoCard {
+    const card: DemoCard = {
+      id: id,
+      no: no,
+      name: name,
+      bgStyle: 'background-image: ' + gradient + ';',
+      stageStyle: 'padding-top: ' + padTop + 'px; padding-bottom: ' + padBottom + 'px;',
+      titleStyle: dark ? 'color: #f2f4fa;' : 'color: #262832;',
+      subStyle: dark ? 'color: rgba(226,230,244,0.72);' : 'color: rgba(60,64,80,0.62);',
+      dark: dark,
+      activeKey: 'home',
+      padTop: padTop,
+      padBottom: padBottom,
+      navH: 0,
+      top: 0
+    }
+    return card
+  }
+
+  // 10 个展台（背景渐变取自 spec 各款背景主色；方向按蒸汽模式实测校准）
+  const cards = ref<DemoCard[]>([
+    makeCard('expand', '01', '伸缩标签', 'linear-gradient(to bottom right, #fafafa, #ececec, #e7e7e7)', false, 16, 14),
+    makeCard('island', '02', '浮岛让位', 'linear-gradient(to bottom right, #1e3b3e, #153335, #0c2022, #061617)', true, 70, 18),
+    makeCard('line', '03', '弹线落点', 'linear-gradient(to bottom right, #fdf7f2, #f9efe9, #f3e4da)', false, 24, 18),
+    makeCard('lens', '04', '磨砂透镜', 'linear-gradient(to bottom right, #39558a, #27406c, #182a52, #0b1331)', true, 36, 22),
+    makeCard('flip', '05', '翻面选中', 'linear-gradient(to bottom right, #f6f1ea, #ebe5db, #dcd4c8)', false, 78, 20),
+    makeCard('orbit', '06', '环轨居中', 'linear-gradient(to bottom right, #302938, #242030, #191522, #10101c)', true, 30, 50),
+    makeCard('drawer', '07', '抽屉书签', 'linear-gradient(to bottom right, #f2f3ed, #e8eae4, #dbded7)', false, 86, 20),
+    makeCard('spot', '08', '聚光追踪', 'linear-gradient(to bottom right, #2b2a31, #1c1c23, #0c0b0e)', true, 40, 22),
+    makeCard('split', '09', '双岛开合', 'linear-gradient(to bottom right, #f0f6ff, #e6eefc, #d1dff5)', false, 26, 20),
+    makeCard('ink', '10', '墨滴相连', 'linear-gradient(to bottom right, #fbf8f7, #f4f2ee, #edeae7)', false, 22, 18)
+  ])
+
+  const winInfo = uni.getWindowInfo()
+  // 注意：Android 蒸汽模式在 setup 阶段 uni.getWindowInfo().windowWidth 可能为 0，
+  // 所以宽度在 onReady 时再取一次（见 initWindowLayout）；iOS setup 阶段即可拿到，
+  // 提前写入可避免组件首帧按 360 挂载后再改宽（iPad 蒸汽模式实测会触发重排裁切）。
+  const navW = ref(360)
+  const winH = ref(740)
+  const statusBarH = ref(winInfo.statusBarHeight > 0 ? winInfo.statusBarHeight : 0)
+
+  // 平板适配：手机（<600px）沿用原规则（最大 360，逐像素零回归）；
+  // 平板（>=600px）把导航放宽到最大 560，避免 360 宽导航在 744/800+ 大屏上
+  // 占比过小、且单款展台/卡片留白失衡。阈值只影响平板档。
+  const TABLET_MIN_WIN_W = 600
+  const TABLET_NAV_MAX_W = 560
+
+  const resolveNavW = (ww: number): void => {
+    if (ww <= 0) return
+    if (ww >= TABLET_MIN_WIN_W) {
+      navW.value = ww - 40 > TABLET_NAV_MAX_W ? TABLET_NAV_MAX_W : ww - 40
+    } else {
+      navW.value = ww - 40 < 360 ? ww - 40 : 360
+    }
+  }
+  resolveNavW(winInfo.windowWidth)
+  const navWrapStyle = computed((): string => {
+    const w = navW.value
+    return 'width: ' + (w > 200 ? w : 200) + 'px; align-self: center;'
+  })
+  const headerStyle = computed((): string => {
+    return 'padding-top: ' + (statusBarH.value + 8) + 'px;'
+  })
+
+  // 用户滚动位置只作只读记录（不再回写 scroll-top，避免与原生滚动互相拉扯）；
+  // jumpTop 仅用于程序化定位（初始 scroll= 参数 / autoScroll 测试驱动）。
+  const jumpTop = ref(0)
+  let stNow = 0
+  const singleMode = ref(false)
+  const singleId = ref('expand')
+  // P0 主题调试入口：单款展台支持 ?theme=<JSON> 绑定到组件 :theme、?preset=dark|brand（仅示例工程）
+  const singleTheme = ref<MXNavTheme | null>(null)
+  // P1B 单项覆盖调试入口：?items=<JSON>（数组，可含 color/activeColor/labelColor/iconSize）
+  const singleItems = ref<MXNavItem[] | null>(null)
+  // 未传 items 时回退默认 5 项（显式传 null 会被子组件当成空数组导致崩溃）
+  const singleItemsOrDefault = computed((): MXNavItem[] => singleItems.value != null ? singleItems.value : MX_NAV_DEFAULT_ITEMS)
+  const preset = ref('light')
+  const activeX = ref('home')
+  const autoPeriod = ref(0)
+  // 页面参数 motion：默认 true；?motion=false（或 0）关闭切换动画，透传给组件
+  const motionOn = ref(true)
+
+  // ---- 总览页滚动状态：滚动期间冻结已挂载实例的动画（组件 paused），停止后自动恢复 ----
+  const scrolling = ref(false)
+  let scrollIdleTimer = 0
+  let visibleTimer = 0
+  let lastVisibleKey = ''
+  const SCROLL_IDLE_MS = 220
+  const VISIBLE_THROTTLE_MS = 80
+  // 滚动中收紧懒挂载边界：避免快速滑动时在视口边缘反复初始化/销毁重画布；
+  // 停止滚动后恢复较大边界，提前挂载邻近卡片。
+  const visibleMargin = computed((): number => scrolling.value ? 24 : 160)
+
+  // 内容总高（用于测试驱动 autoScroll 的滚动上界）
+  const totalH = ref(0)
+
+  let autoTimer = 0
+
+  const goTabbar = (): void => {
+    uni.navigateTo({ url: '/pages/tabbar/index' })
+  }
+
+  const labelOf = (key: string): string => {
+    const items = MX_NAV_DEFAULT_ITEMS
+    for (let i = 0; i < items.length; i++) {
+      if (items[i].key == key) return items[i].label
+    }
+    return key
+  }
+
+  const activeLabel = computed((): string => labelOf(activeX.value))
+
+  const singleIsLens = computed((): boolean => singleId.value == 'lens')
+
+  // 04 磨砂透镜展台的斜向光带（让原生 backdrop-filter 有东西可模糊，对齐目标观感）
+  const bandASingleStyle = 'position: absolute; left: -12%; top: 118px; width: 88%; height: 32px; border-radius: 40px; background-color: rgba(170,195,255,0.15); transform: rotate(-17deg);'
+  const bandBSingleStyle = 'position: absolute; left: 44%; top: 100px; width: 62%; height: 22px; border-radius: 40px; background-color: rgba(150,170,240,0.10); transform: rotate(-17deg);'
+  const bandACardStyle = 'position: absolute; left: -12%; top: 46px; width: 90%; height: 28px; border-radius: 40px; background-color: rgba(170,195,255,0.14); transform: rotate(-17deg);'
+  const bandBCardStyle = 'position: absolute; left: 42%; top: 32px; width: 64%; height: 18px; border-radius: 40px; background-color: rgba(150,170,240,0.10); transform: rotate(-17deg);'
+
+  // ---- 总览页懒挂载：10 个 canvas 同时初始化在模拟器上很慢（每个约 1.5s），只挂载视口附近的展台
+  const CAPTION_H = 72
+  const visibleIds = ref<string[]>([])
+
+  const computeLayout = (): void => {
+    let accTop = 0.0
+    for (let i = 0; i < cards.value.length; i++) {
+      const c = cards.value[i]
+      const sp = getNavSpec(c.id)
+      c.navH = sp.height * (navW.value / sp.width)
+      c.top = accTop
+      accTop += 10 + c.padTop + c.navH + c.padBottom + CAPTION_H
+    }
+    totalH.value = accTop + 28
+  }
+  computeLayout()
+
+  const updateVisible = (): void => {
+    const winHVal = winH.value
+    const st = stNow
+    const margin = visibleMargin.value
+    const top = st - margin
+    const bottom = st + winHVal + margin
+    const ids: string[] = []
+    const list = cards.value
+    for (let i = 0; i < list.length; i++) {
+      const c = list[i]
+      const h = 10 + c.padTop + c.navH + c.padBottom + CAPTION_H
+      if (c.top + h > top && c.top < bottom) {
+        ids.push(c.id)
+      }
+    }
+    // 可见集合未变化时不写 ref，避免每帧 scroll 事件触发整列表重渲染
+    const key = ids.join(',')
+    if (key == lastVisibleKey) return
+    lastVisibleKey = key
+    visibleIds.value = ids
+  }
+
+  const isCardVisible = (id: string): boolean => {
+    return visibleIds.value.indexOf(id) >= 0
+  }
+
+  const cardStageStyle = (card: DemoCard): string => {
+    return card.stageStyle + 'min-height: ' + (card.padTop + card.navH + card.padBottom) + 'px;'
+  }
+
+  // 滚动事件高频触发：只做轻量记录 + 节流更新可见集；滚动停止后恢复实例动画并补一次可见性计算
+  const markScrolling = (): void => {
+    if (!scrolling.value) scrolling.value = true
+    if (scrollIdleTimer != 0) clearTimeout(scrollIdleTimer)
+    scrollIdleTimer = setTimeout(() => {
+      scrollIdleTimer = 0
+      scrolling.value = false
+      updateVisible()
+    }, SCROLL_IDLE_MS)
+  }
+
+  const scheduleVisibleUpdate = (): void => {
+    if (visibleTimer != 0) return
+    visibleTimer = setTimeout(() => {
+      visibleTimer = 0
+      updateVisible()
+    }, VISIBLE_THROTTLE_MS)
+  }
+
+  const onScroll = (event: UniScrollEvent): void => {
+    stNow = event.detail.scrollTop
+    markScrolling()
+    scheduleVisibleUpdate()
+  }
+
+  const singleTitle = computed((): string => {
+    return getVariantNo(singleId.value) + ' ' + getVariantDisplayName(singleId.value)
+  })
+
+  const singleBgStyle = computed((): string => {
+    const list = cards.value
+    for (let i = 0; i < list.length; i++) {
+      if (list[i].id == singleId.value) {
+        return list[i].bgStyle + 'flex: 1;'
+      }
+    }
+    return 'background-color: #f0f0f2;' + 'flex: 1;'
+  })
+
+  const singleCaptionStyle = computed((): string => {
+    const list = cards.value
+    for (let i = 0; i < list.length; i++) {
+      if (list[i].id == singleId.value) {
+        return list[i].dark ? 'color: #f2f4fa;' : 'color: #262832;'
+      }
+    }
+    return 'color: #262832;'
+  })
+
+  const singleHint = computed((): string => {
+    if (autoPeriod.value > 0) {
+      return '自动轮播中 · 每 ' + autoPeriod.value + 'ms 切换一次'
+    }
+    return '点击导航切换选中项'
+  })
+
+  const headerSub = computed((): string => {
+    if (singleMode.value) {
+      return '单款展台 · ' + singleId.value
+    }
+    const auto = autoPeriod.value > 0 ? ' · 自动轮播 ' + autoPeriod.value + 'ms' : ''
+    return '10 款展台 · 未实现款显示占位' + auto
+  })
+
+  const stopAuto = (): void => {
+    if (autoTimer != 0) {
+      clearInterval(autoTimer)
+      autoTimer = 0
+    }
+  }
+
+  const nextKeyOf = (key: string): string => {
+    const items = MX_NAV_DEFAULT_ITEMS
+    let idx = 0
+    for (let i = 0; i < items.length; i++) {
+      if (items[i].key == key) idx = i
+    }
+    return items[(idx + 1) % items.length].key
+  }
+
+  // 自动轮播游标：overview 模式下每拍只推进一张「可见」卡片，
+  // 避免多张画布同一帧一起重绘（多 canvas 并行绘制在模拟器上是超线性开销）。
+  const autoCursor = ref(0)
+
+  const cycleNext = (): void => {
+    // 滚动期间跳过自动轮播：减少滚动主线程上的 props 写入与实例切换
+    if (scrolling.value) return
+    if (singleMode.value) {
+      activeX.value = nextKeyOf(activeX.value)
+      return
+    }
+    const list = cards.value
+    for (let k = 0; k < list.length; k++) {
+      const idx = (autoCursor.value + k) % list.length
+      const c = list[idx]
+      if (isCardVisible(c.id)) {
+        c.activeKey = nextKeyOf(c.activeKey)
+        autoCursor.value = (idx + 1) % list.length
+        return
+      }
+    }
+  }
+
+  const startAuto = (periodMs: number): void => {
+    stopAuto()
+    autoPeriod.value = periodMs
+    autoTimer = setInterval(() => {
+      cycleNext()
+    }, periodMs)
+  }
+
+  // ---- 测试驱动（opt-in）：autoScroll=<每拍像素> 以 90ms/拍程序化滚动，用于无触摸注入的平台复现滚动负载。
+  // 默认不传时完全不启动，页面行为不变。 ----
+  const autoScrollStep = ref(0)
+  let autoScrollTimer = 0
+  let autoDir = 1
+
+  const stopAutoScroll = (): void => {
+    if (autoScrollTimer != 0) {
+      clearInterval(autoScrollTimer)
+      autoScrollTimer = 0
+    }
+  }
+
+  const autoScrollTick = (): void => {
+    const step = autoScrollStep.value
+    if (step <= 0) return
+    const maxScroll = totalH.value - winH.value
+    let st = stNow + autoDir * step
+    if (st >= maxScroll) {
+      st = maxScroll
+      autoDir = -1
+    }
+    if (st <= 0) {
+      st = 0
+      autoDir = 1
+    }
+    stNow = st
+    jumpTop.value = st
+    markScrolling()
+    scheduleVisibleUpdate()
+  }
+
+  const startAutoScroll = (step: number): void => {
+    autoScrollStep.value = step > 40 ? step : 40
+    stopAutoScroll()
+    autoScrollTimer = setInterval(() => {
+      autoScrollTick()
+    }, 90)
+  }
+
+  // 平板适配常量与 resolveNavW 已前移到 setup 顶部（保证首帧宽度正确）
+
+  const initWindowLayout = (): void => {
+    const wi = uni.getWindowInfo()
+    if (wi.statusBarHeight > 0) statusBarH.value = wi.statusBarHeight
+    if (wi.windowHeight > 0) winH.value = wi.windowHeight
+    resolveNavW(wi.windowWidth)
+    computeLayout()
+    updateVisible()
+  }
+
+  // 运行期尺寸变化（折叠屏切换 / 旋转）：同步更新导航宽度与可见卡片，
+  // 否则容器停留在旧 px 宽，组件也不会重排。
+  const onWinResize = (_opts: OnResizeOptions): void => {
+    initWindowLayout()
+  }
+  onResize(onWinResize)
+
+  onReady(() => {
+    initWindowLayout()
+  })
+
+  onLoad((options: OnLoadOptions) => {
+    const variant = options.getString('variant', '')
+    const autoStr = options.getString('auto', '')
+    let auto = 0
+    if (autoStr.length > 0) {
+      const parsed = parseInt(autoStr)
+      if (parsed > 0) auto = parsed
+    }
+    const active = options.getString('active', '')
+    const motionStr = options.getString('motion', '')
+    if (motionStr == 'false' || motionStr == '0') {
+      motionOn.value = false
+    } else {
+      motionOn.value = true
+    }
+    const scrollStr = options.getString('scroll', '')
+    if (scrollStr.length > 0) {
+      const sv = parseInt(scrollStr)
+      if (sv > 0) {
+        jumpTop.value = sv
+        stNow = sv
+      }
+    }
+    const themeStr = options.getString('theme', '')
+    if (themeStr.length > 0) {
+      try {
+        const parsed: MXNavTheme = JSON.parse(themeStr)
+        singleTheme.value = parsed
+      } catch (e) {
+        singleTheme.value = null
+      }
+    }
+    const presetStr = options.getString('preset', '')
+    if (presetStr == 'dark' || presetStr == 'brand') {
+      preset.value = presetStr
+    }
+    const itemsStr = options.getString('items', '')
+    if (itemsStr.length > 0) {
+      try {
+        const parsedItems: MXNavItem[] = JSON.parse(itemsStr)
+        singleItems.value = parsedItems
+      } catch (e) {
+        singleItems.value = null
+      }
+    }
+    updateVisible()
+    if (variant.length > 0) {
+      singleMode.value = true
+      singleId.value = variant
+    }
+    if (active.length > 0) {
+      // 辅助参数：指定初始选中 key（如 active=person）
+      activeX.value = active
+    }
+    if (auto > 0) {
+      const period = auto > 1 ? auto : 1400
+      startAuto(period)
+    }
+    const autoScrollStr = options.getString('autoScroll', '')
+    if (autoScrollStr.length > 0) {
+      const parsed = parseInt(autoScrollStr)
+      if (parsed > 0) startAutoScroll(parsed)
+    }
+    console.log('[demo] onLoad variant=' + variant + ' auto=' + auto + ' active=' + active + ' motion=' + motionOn.value + ' single=' + singleMode.value + ' theme=' + themeStr)
+  })
+
+  onUnload(() => {
+    stopAuto()
+    stopAutoScroll()
+    if (scrollIdleTimer != 0) clearTimeout(scrollIdleTimer)
+    if (visibleTimer != 0) clearTimeout(visibleTimer)
+  })
+</script>
+
+<style>
+  .page {
+    flex: 1;
+    background-color: #f4f5f7;
+  }
+
+  .header {
+    flex-direction: column;
+    padding: 14px 20px 10px 20px;
+    background-color: #f4f5f7;
+  }
+
+  .header-title {
+    font-size: 22px;
+    font-weight: 700;
+    color: #17181d;
+  }
+
+  .header-sub {
+    font-size: 12px;
+    color: #7a7e8c;
+    margin-top: 3px;
+  }
+
+  .entry {
+    flex-direction: row;
+    align-items: center;
+    margin: 10px 12px 0px 12px;
+    padding: 14px 16px;
+    border-radius: 16px;
+    background-color: #1f2430;
+  }
+
+  .entry-main {
+    flex: 1;
+    flex-direction: column;
+  }
+
+  .entry-title {
+    font-size: 15px;
+    font-weight: 700;
+    color: #ffffff;
+  }
+
+  .entry-sub {
+    font-size: 12px;
+    color: rgba(255, 255, 255, 0.66);
+    margin-top: 3px;
+  }
+
+  .entry-arrow {
+    font-size: 18px;
+    color: #8be9d2;
+    margin-left: 10px;
+  }
+
+  .scroll {
+    flex: 1;
+  }
+
+  .list {
+    flex-direction: column;
+  }
+
+  .block {
+    position: relative;
+    flex-direction: column;
+    margin-left: 12px;
+    margin-right: 12px;
+    margin-top: 10px;
+    border-radius: 20px;
+    overflow: hidden;
+  }
+
+  .stage {
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .caption {
+    flex-direction: column;
+    padding: 0px 20px 16px 20px;
+  }
+
+  .caption-title {
+    font-size: 17px;
+    font-weight: 700;
+  }
+
+  .caption-sub {
+    font-size: 12px;
+    margin-top: 3px;
+  }
+
+  .list-tail {
+    height: 28px;
+  }
+
+  .single {
+    position: relative;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .single-stage {
+    position: relative;
+    flex-direction: column;
+    align-items: center;
+    padding-top: 96px;
+  }
+
+  .single-caption {
+    flex-direction: column;
+    align-items: center;
+    padding-top: 28px;
+  }
+
+  .single-title {
+    font-size: 22px;
+    font-weight: 700;
+  }
+
+  .single-sub {
+    font-size: 13px;
+    margin-top: 6px;
+    opacity: 0.78;
+  }
+</style>

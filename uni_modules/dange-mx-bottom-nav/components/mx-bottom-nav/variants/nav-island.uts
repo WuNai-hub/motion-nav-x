@@ -1,0 +1,673 @@
+/**
+ * 款 02 · 浮岛让位（island）
+ *
+ *
+ * 逻辑画布 960×318：
+ * - 原始坐标 x 保持不变（条 x 86..873，水平居中于 479.5）；
+ * - y 整体上移 Y_OFF = 170：条 y 298..445 → 逻辑 128..275（787×147，r=41）；
+ *   浮岛静止圆心 y 285.5 → 逻辑 115.5（r=68.5，高光/回弹后顶部可到y≈180 → 逻辑 10）。
+ *
+ * P1A 主题化：颜色/字号/字重/图标尺寸/描边/投影强度全部取自 frame.theme；
+ * paddingX/paddingY 同时作用于绘制几何（条内缩、槽位内缩、iconCy/标签基线下移），
+ * 默认 padding=0 时所有坐标与迁移前逐像素一致。
+ *
+ * 实测要点（以原始帧为准，与 spec 文字有出入的地方见注释）：
+ * 1. 浮岛在飞行中**保持正圆**（d 137→约 139），不是竖向拉长；它沿顶部「浮起」约 36px 滑行
+ *    （圆心 y = 285.5 − lift，lift 为半周期正弦弧），落位后有一次 7.5px 的上弹 + 扩散光环。
+ * 2. 岛心水平轨迹近似 easeInOutSine：1 格 300ms、3 格约 330ms（duration 取 480ms，含回弹）。
+ * 3. U 形缺口中心 = 岛心 x，随岛同步平移（无滞后）；缺口深度、轮廓随岛距槽位状态变化：
+ *    岛停在第 1/5 槽（边缘槽）时缺口碗口收窄贴着岛底，停在中间槽或飞行中时碗口变宽。
+ *    缺口是真正的镂空（页面背景透出）。
+ * 4. 飞行前半程：岛内显示**来源**图标，来源槽位的浅色图标隐藏（被岛带走）；
+ *    过半程瞬间切换成**目标**图标，目标槽位浅色图标隐藏、来源槽位浅色图标恢复。
+ * 5. 落在缺口内的其它浅色图标会被压暗成「幽灵」（destination-out 0.42）。
+ * 6. 标签固定在槽位中心（不跟岛走）：旧标签（来源槽）0–100ms 淡出，新标签（目标槽）
+ *    在行程后段（u≈0.62..0.82）淡入。
+ */
+
+import { MXNavFrame, MXNavItem, MXNavVariantSpec, ResolvedTheme } from '../nav-types.uts'
+import { clamp01, clamp, lerp, easeInOutSine, smoothstep, withAlpha, lerpColor, resolveSlots, paddedSlots, roundRectPath } from '../nav-math.uts'
+import { drawNavIcon, drawNavBookmarkTopLine } from '../nav-icons.uts'
+
+// ---- 画布 / 条 / 岛 / 标签几何（逻辑 px = 原始 px，y 上移 Y_OFF）
+const Y_OFF = 170.0
+
+// 条外沿 x 86..873（= 描边中心 87..872 再各外扩 ~0.75px），上沿 y 298、下沿 y 444
+const BAR_X = 87.0
+const BAR_Y = 298.0 - Y_OFF
+const BAR_W = 785.0
+const BAR_H = 145.2
+const BAR_R = 40.5
+
+const ICON_CY = 371.5 - Y_OFF
+const ISLAND_R = 68.5
+const ISLAND_REST_CY = 285.5 - Y_OFF
+const LABEL_Y = 404.0 - Y_OFF
+const LABEL_BASE = LABEL_Y + 11.5
+
+// ---- 尺寸 / 配色（默认值；主题自定义时按 frame.theme 覆盖）
+const STROKE_LIGHT = 4.5
+const STROKE_SEL = 6.0
+const COLOR_ICON_LIGHT = '#d3ebed'
+const COLOR_ICON_DARK = '#07352a'
+const COLOR_LABEL = '#bcfdea'
+const ICON_SIZE_BASE = 52.8
+
+// ---- 动效常量
+const LIFT_AMP = 36.0 // 飞行中浮起高度（实测 cy 285.5 → 249.5，约 36px）
+const BOUNCE_AMP = 7.5 // 落位回弹上弹幅度（实测 5–9px，1 次）
+const BOUNCE_START = 0.92 // 回弹（以行程时长归一化）开始
+const BOUNCE_SPAN = 0.40 // 回弹持续
+const MAIN_END = 0.95 // 主弧线（sin 半周期）归一化终点
+
+// ---- U 形缺口轮廓表：d = 距条顶深度（逻辑 px），hw = 半宽（逻辑 px）
+// 宽碗口（中间槽 / 飞行中，槽 3/4 与飞行帧实测）；宽 0 表示止于条顶开口处
+const NOTCH_D: number[] = [0.0, 1.5, 4.5, 7.5, 10.5, 13.5, 16.5, 19.5, 22.5, 25.5, 28.5, 31.5, 34.5, 37.5, 40.5, 43.5, 46.5, 49.5, 52.5, 55.5, 58.5, 61.5, 64.5, 67.5, 70.5, 73.5, 75.5, 77.5]
+const NOTCH_WIDE: number[] = [82.5, 82.0, 78.0, 75.0, 73.0, 71.0, 69.0, 67.0, 65.0, 64.0, 62.0, 60.0, 59.0, 57.0, 55.0, 53.0, 51.0, 49.0, 46.0, 44.0, 41.0, 38.0, 34.0, 30.0, 24.0, 14.0, 10.0, 0.0]
+// 窄碗口（边缘槽 1/5 静止时，槽 1/5 实测）
+const NOTCH_NARROW: number[] = [66.5, 66.0, 62.0, 58.0, 54.0, 50.0, 47.0, 44.0, 41.5, 39.0, 37.5, 36.0, 35.0, 34.0, 33.7, 33.5, 33.2, 33.0, 32.0, 30.5, 28.5, 27.0, 24.5, 21.5, 18.5, 13.5, 10.0, 0.0]
+
+// ---- 缺口轮廓量化表：open → 局部坐标点集（模块加载期一次算好）----
+// 原实现每帧对每条缺口路径重算 56 个半宽（lerp）并 push 两个临时数组；这里把 open 量化到
+// 1/127 档（半宽最大误差 <0.16px），点集只算一次，重放时只做 quadaraticCurveTo/lineTo。
+const NOTCH_Q = 128
+const NOTCH_PTS: number[][] = []
+for (let q = 0; q < NOTCH_Q; q++) {
+  const open = q / (NOTCH_Q - 1)
+  const n = NOTCH_D.length
+  const flat: number[] = []
+  for (let i = 0; i < n; i++) {
+    flat.push(-lerp(NOTCH_NARROW[i], NOTCH_WIDE[i], open))
+    flat.push(NOTCH_D[i])
+  }
+  for (let i = n - 2; i >= 0; i--) {
+    flat.push(lerp(NOTCH_NARROW[i], NOTCH_WIDE[i], open))
+    flat.push(NOTCH_D[i])
+  }
+  NOTCH_PTS.push(flat)
+}
+
+// ---- 柔光/光环 alpha 颜色 LUT（默认路径常量精确值）----
+const GLOW_LUT_SIZE = 64
+const GLOW_LUT: string[][] = []
+for (let i = 0; i < GLOW_LUT_SIZE; i++) {
+  const glow = i / (GLOW_LUT_SIZE - 1)
+  GLOW_LUT.push([
+    withAlpha('#55e0b9', 0.095 * glow),
+    withAlpha('#55e0b9', 0.090 * glow),
+    withAlpha('#55e0b9', 0.060 * glow),
+    withAlpha('#55e0b9', 0.025 * glow),
+    withAlpha('#55e0b9', 0.0)
+  ])
+}
+const HALO_LUT_SIZE = 64
+const HALO_FILL_LUT: string[] = []
+const HALO_STROKE_LUT: string[] = []
+for (let i = 0; i < HALO_LUT_SIZE; i++) {
+  const h = i / (HALO_LUT_SIZE - 1)
+  HALO_FILL_LUT.push(withAlpha('#96e2cc', 0.055 * h))
+  HALO_STROKE_LUT.push(withAlpha('#a8ead8', 0.17 * h))
+}
+const glowLutIndex = (v: number): number => {
+  return clamp(Math.round(clamp01(v) * (GLOW_LUT_SIZE - 1)), 0, GLOW_LUT_SIZE - 1)
+}
+const haloLutIndex = (v: number): number => {
+  return clamp(Math.round(clamp01(v) * (HALO_LUT_SIZE - 1)), 0, HALO_LUT_SIZE - 1)
+}
+
+// ---------------------------------------------------------------- 主题缓存（按 theme.key）
+
+/** 自定义主题的柔光/光环色由 indicatorColor 派生；按 key 缓存，避免每帧重建 */
+let gGlowKey: string = ''
+let gGlowLut: string[][] = GLOW_LUT
+let gHaloFillKey: string = ''
+let gHaloFillLut: string[] = HALO_FILL_LUT
+let gHaloStrokeKey: string = ''
+let gHaloStrokeLut: string[] = HALO_STROKE_LUT
+
+function glowLut(theme: ResolvedTheme): string[][] {
+  if (theme.isDefault) return GLOW_LUT
+  if (gGlowKey != theme.key) {
+    const c = theme.indicatorColor
+    const out: string[][] = []
+    for (let i = 0; i < GLOW_LUT_SIZE; i++) {
+      const glow = i / (GLOW_LUT_SIZE - 1)
+      out.push([
+        withAlpha(c, 0.095 * glow),
+        withAlpha(c, 0.090 * glow),
+        withAlpha(c, 0.060 * glow),
+        withAlpha(c, 0.025 * glow),
+        withAlpha(c, 0.0)
+      ])
+    }
+    gGlowLut = out
+    gGlowKey = theme.key
+  }
+  return gGlowLut
+}
+
+function haloLuts(theme: ResolvedTheme): string[][] {
+  // 返回 [fillLut, strokeLut]，默认路径为原常量数组
+  if (theme.isDefault) return [HALO_FILL_LUT, HALO_STROKE_LUT]
+  if (gHaloFillKey != theme.key) {
+    const c = lerpColor(theme.indicatorColor, '#ffffff', 0.35)
+    const fill: string[] = []
+    const stroke: string[] = []
+    for (let i = 0; i < HALO_LUT_SIZE; i++) {
+      const h = i / (HALO_LUT_SIZE - 1)
+      fill.push(withAlpha(c, 0.055 * h))
+      stroke.push(withAlpha(lerpColor(theme.indicatorColor, '#ffffff', 0.2), 0.17 * h))
+    }
+    gHaloFillLut = fill
+    gHaloStrokeLut = stroke
+    gHaloFillKey = theme.key
+  }
+  return [gHaloFillLut, gHaloStrokeLut]
+}
+
+/** 条体 / 条描边渐变缓存：默认惰性创建原精确值；自定义按 key 重建 */
+let gBarCache: CanvasGradient | null = null
+let gBarCustomKey: string = ''
+let gBarCustomCache: CanvasGradient | null = null
+let gStrokeCustomKey: string = ''
+let gStrokeCustomCache: CanvasGradient | null = null
+
+function barGradient(ctx: CanvasRenderingContext2D, theme: ResolvedTheme): CanvasGradient {
+  if (theme.isDefault) {
+    if (gBarCache == null) {
+      const g = ctx.createLinearGradient(0.0, BAR_Y, 0.0, BAR_Y + BAR_H)
+      g.addColorStop(0.0, '#324e4b')
+      g.addColorStop(0.2, '#2f4a4b')
+      g.addColorStop(0.45, '#274243')
+      g.addColorStop(0.72, '#233b3c')
+      g.addColorStop(1.0, '#1d3537')
+      gBarCache = g
+    }
+    return gBarCache
+  }
+  if (gBarCustomKey != theme.key || gBarCustomCache == null) {
+    const g = ctx.createLinearGradient(0.0, BAR_Y, 0.0, BAR_Y + BAR_H)
+    g.addColorStop(0.0, theme.barColorFrom)
+    g.addColorStop(0.2, lerpColor(theme.barColorFrom, theme.barColorTo, 0.28))
+    g.addColorStop(0.45, lerpColor(theme.barColorFrom, theme.barColorTo, 0.5))
+    g.addColorStop(0.72, lerpColor(theme.barColorFrom, theme.barColorTo, 0.78))
+    g.addColorStop(1.0, theme.barColorTo)
+    gBarCustomCache = g
+    gBarCustomKey = theme.key
+  }
+  return gBarCustomCache
+}
+
+function barStrokeGradient(ctx: CanvasRenderingContext2D, theme: ResolvedTheme): CanvasGradient {
+  if (theme.isDefault) {
+    if (gStrokeCache == null) {
+      const g = ctx.createLinearGradient(0.0, BAR_Y, 0.0, BAR_Y + BAR_H)
+      g.addColorStop(0.0, 'rgba(124,160,155,0.80)')
+      g.addColorStop(0.3, 'rgba(114,144,142,0.84)')
+      g.addColorStop(0.62, 'rgba(108,136,136,0.88)')
+      g.addColorStop(0.85, 'rgba(102,128,131,0.88)')
+      g.addColorStop(1.0, 'rgba(100,126,130,0.90)')
+      gStrokeCache = g
+    }
+    return gStrokeCache
+  }
+  if (gStrokeCustomKey != theme.key || gStrokeCustomCache == null) {
+    const base = lerpColor(theme.barColor, '#ffffff', 0.45)
+    const g = ctx.createLinearGradient(0.0, BAR_Y, 0.0, BAR_Y + BAR_H)
+    g.addColorStop(0.0, withAlpha(base, 0.80))
+    g.addColorStop(1.0, withAlpha(lerpColor(base, '#000000', 0.25), 0.90))
+    gStrokeCustomCache = g
+    gStrokeCustomKey = theme.key
+  }
+  return gStrokeCustomCache
+}
+let gStrokeCache: CanvasGradient | null = null
+
+function barHiGradient(ctx: CanvasRenderingContext2D): CanvasGradient {
+  if (gHiCache == null) {
+    const g = ctx.createRadialGradient(BAR_X + 12.0, BAR_Y + 12.0, 0.0, BAR_X + 12.0, BAR_Y + 12.0, 42.0)
+    g.addColorStop(0.0, 'rgba(230,252,247,0.62)')
+    g.addColorStop(0.5, 'rgba(205,238,233,0.30)')
+    g.addColorStop(1.0, 'rgba(200,235,230,0.0)')
+    gHiCache = g
+  }
+  return gHiCache
+}
+let gHiCache: CanvasGradient | null = null
+
+// ---------------------------------------------------------------- padding 生效的绘制几何
+// 默认 paddingX=paddingY=0 时下列变量恒等于上面的常量，绘制逐像素不变。
+
+let gBarX = BAR_X
+let gBarY = BAR_Y
+let gBarW = BAR_W
+let gBarH = BAR_H
+let gIconCY = ICON_CY
+let gRestCY = ISLAND_REST_CY
+let gLabelBase = LABEL_BASE
+
+function beginIslandFrame(theme: ResolvedTheme): void {
+  const px = theme.paddingX > 0 ? theme.paddingX : 0.0
+  const py = theme.paddingY > 0 ? theme.paddingY : 0.0
+  gBarX = BAR_X + px
+  gBarY = BAR_Y + py
+  gBarW = BAR_W - 2.0 * px
+  gBarH = BAR_H - 2.0 * py
+  gIconCY = ICON_CY + py
+  gRestCY = ISLAND_REST_CY + py
+  gLabelBase = LABEL_BASE + py
+}
+
+// ---------------------------------------------------------------- 颜色 / 尺寸工具
+
+/** 投影强度：默认原样返回；自定义主题把 rgba 字符串的 alpha 乘以系数 */
+function scaleRgbaAlpha(s: string, k: number): string {
+  if (k == 1.0) return s
+  const i = s.lastIndexOf(',')
+  const j = s.lastIndexOf(')')
+  if (i < 0 || j < 0 || j <= i) return s
+  const a = parseFloat(s.substring(i + 1, j)) * k
+  return s.substring(0, i + 1) + ('' + a) + ')'
+}
+
+/** 未选中图标色：单项覆盖 item.color 优先，其次主题 inactiveColor（默认精确常量） */
+function unselIconColor(item: MXNavItem, theme: ResolvedTheme): string {
+  if (item.color != null) return item.color
+  return theme.isDefault ? COLOR_ICON_LIGHT : theme.inactiveColor
+}
+
+/** 选中图标色：单项覆盖 item.activeColor 优先，其次主题 activeColor 派生的深墨绿 */
+function selIconColor(item: MXNavItem, theme: ResolvedTheme): string {
+  if (item.activeColor != null) return item.activeColor
+  if (theme.isDefault) return COLOR_ICON_DARK
+  return lerpColor(theme.activeColor, '#003a2e', 0.72)
+}
+
+/** 标签色：单项覆盖 item.labelColor 优先，其次主题 labelColor */
+function labelColorOf(item: MXNavItem, theme: ResolvedTheme): string {
+  if (item.labelColor != null) return item.labelColor
+  return theme.isDefault ? COLOR_LABEL : theme.labelColor
+}
+
+/** 标签字体串（按主题签名缓存，避免每帧拼接） */
+let gFontCache: string = ''
+let gFontCacheKey: string = ''
+function labelFont(theme: ResolvedTheme): string {
+  if (gFontCacheKey != theme.key || gFontCache.length == 0) {
+    gFontCache = theme.fontWeight + ' ' + ('' + theme.fontSize) + 'px ' + theme.fontFamily
+    gFontCacheKey = theme.key
+  }
+  return gFontCache
+}
+
+// ---- 图标尺寸（按 02 外沿 bbox 反推的「自然尺寸」参数）
+function unselIconSize(icon: string): number {
+  if (icon == 'discover') return 52.8
+  if (icon == 'message') return 54.0
+  if (icon == 'bookmark') return 49.0
+  if (icon == 'person') return 51.2
+  return 52.8
+}
+
+function selIconSize(icon: string): number {
+  if (icon == 'discover') return 59.0
+  if (icon == 'message') return 60.5
+  if (icon == 'bookmark') return 55.0
+  if (icon == 'person') return 59.6
+  return 58.0
+}
+
+/** 主题 iconSize 以 52.8 为基准等比缩放各图标的自然尺寸（默认 1.0 倍） */
+function sizeScaleOf(theme: ResolvedTheme): number {
+  return theme.isDefault ? 1.0 : theme.iconSize / ICON_SIZE_BASE
+}
+
+/** 02 的 bookmark 顶部带短横线，其余图标复用通用实现 */
+function drawIcon02(ctx: CanvasRenderingContext2D, icon: string, cx: number, cy: number, size: number, color: string, strokeWidth: number): void {
+  if (icon == 'bookmark') {
+    drawNavBookmarkTopLine(ctx, cx, cy, size, color, strokeWidth)
+    return
+  }
+  drawNavIcon(ctx, icon, cx, cy, size, color, strokeWidth)
+}
+
+/** 边缘槽（首/尾）静止时缺口碗口收窄，中间槽为宽碗口 */
+function restOpenOf(index: number, count: number): number {
+  if (index <= 0 || index >= count - 1) return 0.0
+  return 1.0
+}
+
+// ---------------------------------------------------------------- 缺口 / 条路径
+
+/** open 连续值量化到 1/127 档（半宽最大误差 <0.16px） */
+function notchQuant(open: number): number {
+  return clamp(Math.round(clamp01(open) * (NOTCH_Q - 1)), 0, NOTCH_Q - 1)
+}
+
+/** 重放量化后的 U 形缺口（局部坐标点集 + cx/gBarY），等价原逐点 lerp 的折线 */
+function appendNotchQi(ctx: CanvasRenderingContext2D, cx: number, pts: number[]): void {
+  const m = pts.length / 2
+  // 中点二次曲线：过折线点附近的平滑曲线（底部 i=n-1 半宽为 0，只经过一次）
+  for (let i = 1; i < m - 1; i++) {
+    ctx.quadraticCurveTo(cx + pts[i * 2], gBarY + pts[i * 2 + 1], cx + (pts[i * 2] + pts[i * 2 + 2]) * 0.5, gBarY + (pts[i * 2 + 1] + pts[i * 2 + 3]) * 0.5)
+  }
+  ctx.lineTo(cx + pts[m * 2 - 2], gBarY + pts[m * 2 - 1])
+}
+
+/** 条本体（圆角矩形）与 U 形缺口合成的一条闭合轮廓：填充即得到带真实镂空的玻璃条 */
+function islandBarPath(ctx: CanvasRenderingContext2D, cx: number, open: number, theme: ResolvedTheme): void {
+  const pts = NOTCH_PTS[notchQuant(open)]
+  const hw0 = -pts[0]
+  const r = theme.isDefault ? BAR_R : Math.min(theme.radius, gBarW * 0.5)
+  ctx.beginPath()
+  ctx.moveTo(cx + hw0, gBarY)
+  ctx.lineTo(gBarX + gBarW - r, gBarY)
+  ctx.arcTo(gBarX + gBarW, gBarY, gBarX + gBarW, gBarY + gBarH, r)
+  ctx.arcTo(gBarX + gBarW, gBarY + gBarH, gBarX, gBarY + gBarH, r)
+  ctx.arcTo(gBarX, gBarY + gBarH, gBarX, gBarY, r)
+  ctx.arcTo(gBarX, gBarY, gBarX + gBarW, gBarY, r)
+  ctx.lineTo(cx - hw0, gBarY)
+  appendNotchQi(ctx, cx, pts)
+  ctx.closePath()
+}
+
+/** 仅缺口轮廓；closed=true 时沿条顶封口（用于 clip / destination-out 的填充区域） */
+function notchPath(ctx: CanvasRenderingContext2D, cx: number, open: number, closed: boolean): void {
+  const pts = NOTCH_PTS[notchQuant(open)]
+  const hw0 = -pts[0]
+  ctx.beginPath()
+  ctx.moveTo(cx - hw0, gBarY)
+  appendNotchQi(ctx, cx, pts)
+  if (closed) ctx.closePath()
+}
+
+// ---------------------------------------------------------------- 条投影 / 岛阴影 / 岛本体
+
+/** 条下方柔和投影（多层半透明圆角矩形叠出，不用 shadowBlur）
+ *  6 层 → 4 层：层间距同步拉大（7→9.33px），单层 alpha 0.11→0.16 补偿叠级黑度。 */
+function drawBarShadow(ctx: CanvasRenderingContext2D, theme: ResolvedTheme): void {
+  const k = theme.shadowIntensity
+  if (k <= 0.0) return
+  for (let i = 0; i < 4; i++) {
+    const bottom = gBarY + gBarH + 2.0 + i * (21.0 / 3.0)
+    const top = gBarY + gBarH - 3.0
+    const e = i * (9.0 / 3.0)
+    roundRectPath(ctx, gBarX + 10.0 - e, top, gBarW - 20.0 + 2.0 * e, bottom - top, 34.0 + i * (9.0 / 3.0))
+    ctx.fillStyle = k == 1.0 ? 'rgba(1,15,17,0.16)' : scaleRgbaAlpha('rgba(1,15,17,0.16)', k)
+    ctx.fill()
+  }
+}
+
+/** 椭圆填充（弧线路径在缩放变换下烘焙后 restore 再 fill） */
+function fillEllipse(ctx: CanvasRenderingContext2D, cx: number, cy: number, rx: number, ry: number, color: string): void {
+  if (rx <= 0 || ry <= 0) return
+  ctx.save()
+  ctx.translate(cx, cy)
+  ctx.scale(1.0, ry / rx)
+  ctx.beginPath()
+  ctx.arc(0, 0, rx, 0, Math.PI * 2, false)
+  ctx.restore()
+  ctx.fillStyle = color
+  ctx.fill()
+}
+
+/**
+ * 浮岛投影：贴边接触暗影（岛底一圈）+ 向下偏移的压扁软阴影。
+ * 用椭圆而不是整圆，避免在岛顶/岛两侧上方露出暗边（预期观感岛上方无暗晕）。
+ */
+function drawIslandShadow(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, theme: ResolvedTheme): void {
+  const k = theme.shadowIntensity
+  const s0 = k == 1.0 ? 'rgba(2,20,18,0.055)' : scaleRgbaAlpha('rgba(2,20,18,0.055)', k)
+  const s1 = k == 1.0 ? 'rgba(2,20,18,0.30)' : scaleRgbaAlpha('rgba(2,20,18,0.30)', k)
+  const s2 = k == 1.0 ? 'rgba(2,20,18,0.24)' : scaleRgbaAlpha('rgba(2,20,18,0.24)', k)
+  for (let i = 0; i < 2; i++) {
+    fillEllipse(ctx, cx + 0.8, cy + r * 0.46 + i * 1.0, r + 2.0 + i * 3.0, r * 0.78 + i * 1.4, s0)
+  }
+  fillEllipse(ctx, cx, cy + r * 0.10, r + 0.8, r * 0.975, s1)
+  fillEllipse(ctx, cx, cy + r * 0.06, r + 0.4, r * 0.99, s2)
+}
+
+/** 岛体渐变：默认原 5 停靠点精确路径；自定义由 activeColor 派生薄荷层次 */
+let gIslandCache: CanvasGradient | null = null
+let gIslandCustomKey: string = ''
+let gIslandCustomCache: CanvasGradient | null = null
+
+function islandGradient(ctx: CanvasRenderingContext2D, theme: ResolvedTheme): CanvasGradient {
+  if (theme.isDefault) {
+    if (gIslandCache == null) {
+      const g = ctx.createLinearGradient(-0.70, -0.70, 0.70, 0.70)
+      g.addColorStop(0.0, '#cafde8')
+      g.addColorStop(0.2, '#abf8dc')
+      g.addColorStop(0.5, '#84e7c8')
+      g.addColorStop(0.8, '#66d7b1')
+      g.addColorStop(1.0, '#5bcda7')
+      gIslandCache = g
+    }
+    return gIslandCache
+  }
+  if (gIslandCustomKey != theme.key || gIslandCustomCache == null) {
+    const c = theme.activeColor
+    const g = ctx.createLinearGradient(-0.70, -0.70, 0.70, 0.70)
+    g.addColorStop(0.0, lerpColor(c, '#ffffff', 0.42))
+    g.addColorStop(0.2, lerpColor(c, '#ffffff', 0.22))
+    g.addColorStop(0.5, c)
+    g.addColorStop(0.8, lerpColor(c, '#000000', 0.18))
+    g.addColorStop(1.0, lerpColor(c, '#000000', 0.32))
+    gIslandCustomCache = g
+    gIslandCustomKey = theme.key
+  }
+  return gIslandCustomCache
+}
+
+/** 薄荷绿浮岛本体（135° 渐变 + 边缘亮白细线） */
+function drawIslandBody(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, theme: ResolvedTheme): void {
+  ctx.save()
+  ctx.translate(cx, cy)
+  ctx.scale(r, r)
+  ctx.beginPath()
+  ctx.arc(0.0, 0.0, 1.0, 0, Math.PI * 2, false)
+  ctx.fillStyle = islandGradient(ctx, theme)
+  ctx.fill()
+  ctx.restore()
+
+  ctx.beginPath()
+  ctx.arc(cx, cy, r - 0.9, 0, Math.PI * 2, false)
+  ctx.lineWidth = 2.0
+  ctx.strokeStyle = 'rgba(242,255,252,0.82)'
+  ctx.stroke()
+}
+
+export const SPEC_ISLAND: MXNavVariantSpec = {
+  width: 960.0,
+  height: 318.0,
+  // 槽位中心（实测，等距 141，居中 479.5）
+  slots: [197.5, 338.5, 479.5, 620.5, 761.5],
+  // 总时长含落位回弹：主行程 300–345ms + 回弹 ~0.37×行程（最长约 470ms）
+  duration: 480.0,
+  hitTop: 14.0,
+  hitBottom: 306.0,
+  glass: false,
+  glassLeft: 0.0,
+  glassTop: 0.0,
+  glassWidth: 0.0,
+  glassHeight: 0.0,
+  glassRadius: 0.0,
+  glassBlur: 0.0,
+  glassColor: '',
+  glassBorder: ''
+}
+
+// ---------------------------------------------------------------- 主绘制
+
+export function drawIsland(ctx: CanvasRenderingContext2D, frame: MXNavFrame): void {
+  const items = frame.items
+  const count = items.length
+  if (count <= 0) return
+
+  const active = clamp(frame.activeIndex, 0, count - 1)
+  const prevRaw = clamp(frame.prevIndex, 0, count - 1)
+  const p = clamp01(frame.progress)
+  const rest = p >= 1.0 || prevRaw == active
+  const from = rest ? active : prevRaw
+  const to = active
+  const theme = frame.theme
+  beginIslandFrame(theme)
+  const px = theme.paddingX > 0 ? theme.paddingX : 0.0
+  const slots = paddedSlots(resolveSlots(SPEC_ISLAND.slots, count), px)
+
+  const t = p * SPEC_ISLAND.duration
+  const dist = Math.abs(to - from)
+  const travelDur = clamp(300.0 + 15.0 * (dist - 1), 300.0, 345.0)
+  const v = rest ? 2.0 : t / travelDur
+
+  // ---- 时间轴：水平进度 / 浮起高度 / 回弹 / 光环 / 缺口开口
+  const u = clamp01(v)
+  const q = rest ? 1.0 : easeInOutSine(u)
+  const cx = rest ? slots[to] : lerp(slots[from], slots[to], q)
+
+  let lift = 0.0
+  let bounce = 0.0
+  let halo = 0.0
+  let open = restOpenOf(to, count)
+  if (!rest) {
+    // 浮起主弧线：36·sin(π·v/0.95)（实测 36, 21.5, 31, 35.5, 36, 33, 27, 18, 7.5）
+    lift = LIFT_AMP * Math.sin(Math.PI * clamp01(v / MAIN_END)) + BOUNCE_AMP * Math.sin(Math.PI * clamp01((v - BOUNCE_START) / BOUNCE_SPAN))
+    bounce = Math.sin(Math.PI * clamp01((v - 0.95) / 0.36))
+    if (v > 0.94 && v < 1.30) {
+      halo = Math.pow(Math.sin(Math.PI * clamp01((v - 0.94) / 0.36)), 0.8)
+    }
+    // 缺口开口度：起/终点取各自槽位的静止形态，飞行中（浮起）张到最宽
+    open = clamp01(Math.max(lerp(restOpenOf(from, count), restOpenOf(to, count), q), lift / 26.0))
+  }
+  const cy = gRestCY - lift
+  const r = ISLAND_R + 0.9 * clamp01(lift / 15.0) + 1.4 * bounce
+  const sizeScale = sizeScaleOf(theme)
+  const swLight = theme.iconStrokeWidth
+  const swSel = theme.isDefault ? STROKE_SEL : theme.iconStrokeWidth * (STROKE_SEL / STROKE_LIGHT)
+
+  // ---- 标签透明度
+  let oldAlpha = 0.0
+  let newAlpha = 1.0
+  if (!rest) {
+    oldAlpha = 1.0 - smoothstep(0.16, 0.34, u)
+    newAlpha = smoothstep(0.62, 0.82, u)
+  }
+
+  // ---- 岛内图标 / 隐藏的槽位图标（前半程携带来源图标，过半程切目标图标）
+  const islandIconIndex = rest ? to : (u < 0.5 ? from : to)
+  const hiddenLight = islandIconIndex
+
+  // ================================================================ 1. 条投影
+  drawBarShadow(ctx, theme)
+
+  // ================================================================ 2. 条本体（带 U 形镂空）
+  // 路径只构建一次：fill + 两次 stroke 共用同一条闭合路径（三次仅填充/描边样式不同）
+  islandBarPath(ctx, cx, open, theme)
+  ctx.fillStyle = barGradient(ctx, theme)
+  ctx.fill()
+
+  ctx.lineWidth = 1.9
+  ctx.lineJoin = 'round'
+  ctx.lineCap = 'round'
+  ctx.strokeStyle = barStrokeGradient(ctx, theme)
+  ctx.stroke()
+
+  // 左上圆角附近的局部高光描边（径向渐变限制在角部，预期观感只有左上角最亮）
+  ctx.strokeStyle = barHiGradient(ctx)
+  ctx.stroke()
+
+  // ================================================================ 3. 未选中图标（浅青白；02 未选中的 bookmark 无顶部短横线）
+  for (let i = 0; i < count; i++) {
+    if (i == hiddenLight) continue
+    const ic = items[i].icon
+    drawNavIcon(ctx, ic, slots[i], gIconCY, unselIconSize(ic) * sizeScale, unselIconColor(items[i], theme), swLight)
+  }
+
+  // 落在缺口镂空内的图标被压暗成「幽灵」（实测：镂空里的浅色图标只剩 ~58% 强度）
+  notchPath(ctx, cx, open, true)
+  ctx.save()
+  ctx.globalCompositeOperation = 'destination-out'
+  ctx.globalAlpha = 0.42
+  ctx.fillStyle = '#000000'
+  ctx.fill()
+  ctx.restore()
+  ctx.globalCompositeOperation = 'source-over'
+  ctx.globalAlpha = 1.0
+
+  // ================================================================ 4. 岛阴影（在缺口轮廓线之下）
+  drawIslandShadow(ctx, cx, cy, r, theme)
+
+  // ================================================================ 5. 缺口轮廓线（亮线）
+  notchPath(ctx, cx, open, false)
+  ctx.lineWidth = 1.5
+  ctx.lineJoin = 'round'
+  ctx.lineCap = 'round'
+  ctx.strokeStyle = 'rgba(148,188,182,0.92)'
+  ctx.stroke()
+
+  // ================================================================ 6. 岛周围的薄荷色柔光（只落在条面与镂空里，不溢出到条外背景）
+  // 实测：岛边缘外 ~6px 处条面被提亮约 +12 亮度、~20px 处衰减殆尽；镂空里更明显。
+  const glow = 1.0 - 0.45 * clamp01(lift / 36.0)
+  const grOut = r + 30.0
+  ctx.save()
+  roundRectPath(ctx, gBarX - 0.5, gBarY - 0.5, gBarW + 1.0, gBarH + 1.0, Math.min(BAR_R + 0.5, gBarW * 0.5))
+  ctx.clip()
+  ctx.beginPath()
+  ctx.arc(cx, cy, grOut, 0, Math.PI * 2, false)
+  const rg = ctx.createRadialGradient(cx, cy, 0.0, cx, cy, grOut)
+  // 注意：局部名不能与模块函数 glowLut 同名（UTS 块级绑定会遮蔽并触发 TDZ）
+  const glowRow = glowLut(theme)[glowLutIndex(glow)]
+  rg.addColorStop(0.0, glowRow[0])
+  rg.addColorStop((r + 4.0) / grOut, glowRow[1])
+  rg.addColorStop((r + 19.0) / grOut, glowRow[2])
+  rg.addColorStop((r + 27.0) / grOut, glowRow[3])
+  rg.addColorStop(1.0, glowRow[4])
+  ctx.fillStyle = rg
+  ctx.fill()
+  ctx.restore()
+
+  // ================================================================ 7. 标签（固定在槽位中心）
+  // 与 01 相同：left + 默认 alphabetic 基线，再用 measureText 水平居中（最稳）
+  ctx.font = labelFont(theme)
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'alphabetic'
+  if (rest) {
+    const lb = items[to].label
+    ctx.fillStyle = labelColorOf(items[to], theme)
+    ctx.fillText(lb, slots[to] - ctx.measureText(lb).width * 0.5, gLabelBase)
+  } else {
+    if (oldAlpha > 0.001) {
+      const lbOld = items[from].label
+      ctx.globalAlpha = oldAlpha
+      ctx.fillStyle = labelColorOf(items[from], theme)
+      ctx.fillText(lbOld, slots[from] - ctx.measureText(lbOld).width * 0.5, gLabelBase)
+    }
+    if (newAlpha > 0.001) {
+      const lbNew = items[to].label
+      ctx.globalAlpha = newAlpha
+      ctx.fillStyle = labelColorOf(items[to], theme)
+      ctx.fillText(lbNew, slots[to] - ctx.measureText(lbNew).width * 0.5, gLabelBase)
+    }
+    ctx.globalAlpha = 1.0
+  }
+
+  // ================================================================ 8. 落位扩散光环
+  if (halo > 0.01) {
+    const halos = haloLuts(theme)
+    const ringR = r + 2.0 + 11.5 * clamp01((v - 0.94) / 0.16)
+    ctx.beginPath()
+    ctx.arc(cx, cy, ringR, 0, Math.PI * 2, false)
+    ctx.fillStyle = halos[0][haloLutIndex(halo)]
+    ctx.fill()
+    ctx.beginPath()
+    ctx.arc(cx, cy, ringR, 0, Math.PI * 2, false)
+    ctx.lineWidth = 4.2
+    ctx.strokeStyle = halos[1][haloLutIndex(halo)]
+    ctx.stroke()
+  }
+
+  // ================================================================ 9. 浮岛 + 岛内深墨绿图标
+  drawIslandBody(ctx, cx, cy, r, theme)
+  const selIc = items[islandIconIndex].icon
+  drawIcon02(ctx, selIc, cx, cy - 0.5, selIconSize(selIc) * sizeScale, selIconColor(items[islandIconIndex], theme), swSel)
+}

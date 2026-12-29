@@ -1,0 +1,488 @@
+/**
+ * 款 04 · 磨砂透镜（lens）
+ *
+ *
+ * 逻辑画布 960×240：
+ * - x 向按原像素宽度等比（玻璃胶囊 x 69.5..889.5，820×180，r=90，居中 479.5）；
+ * - y 向上偏移 Y_OFF = 220：条 y 250..430 → 逻辑 30..210；透镜圆心静止 (槽 cx, 338.5) → 逻辑 118.5；
+ *   未选中图标 cy 339 → 119；选中图标（透镜内）cy 333 → 113。
+ *
+ * 玻璃条的「真模糊」由主组件在 canvas 下层渲染的原生 backdrop-filter 层负责（SPEC_LENS.glass = true）：
+ * 本文件只画：玻璃条内/外描边与高光 → 透镜（径向渐变、反光、暗环、亮环、投影）→ 图标（白 / 深藏青）。
+ *
+ * P1A 主题化：图标色/尺寸/描边/圆角取自 frame.theme；颜色 LUT 按 ResolvedTheme.key 缓存；
+ * paddingX/paddingY 作用于绘制几何（玻璃条与槽位内缩、iconCy/透镜圆心下移），默认 0 时逐像素不变。
+ * 注：原生毛玻璃层几何来自 SPEC_LENS.glass*（宿主），不随 padding 变化——见报告残余风险。
+ *
+ * 动效（duration 470ms）：
+ * - 0–330ms 透镜在槽位间滑行（easeInOutSine）：宽度先横向压扁到 −20%（竖向拉高 +10%），
+ *   到达后位置过冲约 8px、宽度拉伸 +10% 再回弹稳定；
+ * - 透镜扫过的图标立即变深色并放大 1.4×（描边 8）、上移 6px。
+ */
+
+import { MXNavFrame, MXNavItem, MXNavVariantSpec, ResolvedTheme } from '../nav-types.uts'
+import { clamp01, clamp, lerp, easeInOutSine, lerpColor, resolveSlots, paddedSlots, roundRectPath } from '../nav-math.uts'
+import { drawNavIcon, navIconNaturalSize } from '../nav-icons.uts'
+
+const Y_OFF = 220.0
+
+const BAR_X = 70.0
+const BAR_Y = 250.0 - Y_OFF
+const BAR_W = 820.0
+const BAR_H = 180.0
+const BAR_R = 90.0
+
+const ICON_CY = 339.0 - Y_OFF
+const ICON_CY_SEL = 333.0 - Y_OFF
+const ICON_BASE = 54.0
+const STROKE_BASE = 5.0
+const STROKE_SEL = 8.0
+const COLOR_ICON = '#f4f8ff'
+const COLOR_ICON_SEL = '#0b1b40'
+
+const LENS_CY = 338.5 - Y_OFF
+const LENS_R = 78.5
+
+const T_TRAVEL = 330.0
+
+// ---------------------------------------------------------------- padding 生效的绘制几何
+// 默认 paddingX=paddingY=0 时下列变量恒等于上面的常量，绘制逐像素不变。
+
+let gBarX = BAR_X
+let gBarY = BAR_Y
+let gBarW = BAR_W
+let gBarH = BAR_H
+let gIconCY = ICON_CY
+let gIconCYSel = ICON_CY_SEL
+let gLensCY = LENS_CY
+
+function beginLensFrame(theme: ResolvedTheme): void {
+  const px = theme.paddingX > 0 ? theme.paddingX : 0.0
+  const py = theme.paddingY > 0 ? theme.paddingY : 0.0
+  gBarX = BAR_X + px
+  gBarY = BAR_Y + py
+  gBarW = BAR_W - 2.0 * px
+  gBarH = BAR_H - 2.0 * py
+  gIconCY = ICON_CY + py
+  gIconCYSel = ICON_CY_SEL + py
+  gLensCY = LENS_CY + py
+}
+
+// ---- 图标颜色 LUT（白 → 深藏青），按 theme.key 缓存 ----
+const ICON_LUT_SIZE = 32
+const ICON_LUT: string[] = []
+for (let i = 0; i < ICON_LUT_SIZE; i++) {
+  ICON_LUT.push(lerpColor(COLOR_ICON, COLOR_ICON_SEL, i / (ICON_LUT_SIZE - 1)))
+}
+let gIconLutKey: string = ''
+let gIconLut: string[] = ICON_LUT
+
+function iconLut(theme: ResolvedTheme): string[] {
+  if (theme.isDefault) return ICON_LUT
+  if (gIconLutKey != theme.key) {
+    const out: string[] = []
+    for (let i = 0; i < ICON_LUT_SIZE; i++) {
+      out.push(lerpColor(theme.inactiveColor, theme.activeColor, i / (ICON_LUT_SIZE - 1)))
+    }
+    gIconLut = out
+    gIconLutKey = theme.key
+  }
+  return gIconLut
+}
+
+const iconLutIndex = (k: number): number => {
+  return clamp(Math.round(clamp01(k) * (ICON_LUT_SIZE - 1)), 0, ICON_LUT_SIZE - 1)
+}
+
+/** 单项颜色覆盖：返回 [未选中色, 选中色] */
+function itemIconColors(item: MXNavItem, theme: ResolvedTheme): string[] {
+  const inactive = item.color != null ? item.color : (theme.isDefault ? COLOR_ICON : theme.inactiveColor)
+  const active = item.activeColor != null ? item.activeColor : (theme.isDefault ? COLOR_ICON_SEL : theme.activeColor)
+  return [inactive, active]
+}
+
+function iconColorAt(item: MXNavItem, theme: ResolvedTheme, k: number): string {
+  if (item.color != null || item.activeColor != null) {
+    const c = itemIconColors(item, theme)
+    return lerpColor(c[0], c[1], clamp01(k))
+  }
+  return iconLut(theme)[iconLutIndex(k)]
+}
+
+// ---- 静态渐变缓存（坐标为常量，惰性创建一次后跨帧复用）----
+let gBarBodyCache: CanvasGradient | null = null
+let gEdgeCache: CanvasGradient | null = null
+let gTopCache: CanvasGradient | null = null
+
+function barBodyGradient(ctx: CanvasRenderingContext2D, theme: ResolvedTheme): CanvasGradient {
+  if (theme.isDefault) {
+    if (gBarBodyCache == null) {
+      const g = ctx.createLinearGradient(0.0, BAR_Y, 0.0, BAR_Y + BAR_H)
+      g.addColorStop(0.0, 'rgba(128,160,230,0.36)')
+      g.addColorStop(0.35, 'rgba(96,130,205,0.30)')
+      g.addColorStop(0.7, 'rgba(88,108,190,0.30)')
+      g.addColorStop(1.0, 'rgba(118,140,215,0.34)')
+      gBarBodyCache = g
+    }
+    return gBarBodyCache
+  }
+  if (gBarCustomKey != theme.key || gBarCustomCache == null) {
+    const g = ctx.createLinearGradient(0.0, BAR_Y, 0.0, BAR_Y + BAR_H)
+    g.addColorStop(0.0, withAlpha2(theme.barColorFrom, 0.36))
+    g.addColorStop(0.5, withAlpha2(theme.barColor, 0.30))
+    g.addColorStop(1.0, withAlpha2(theme.barColorTo, 0.34))
+    gBarCustomCache = g
+    gBarCustomKey = theme.key
+  }
+  return gBarCustomCache
+}
+let gBarCustomKey: string = ''
+let gBarCustomCache: CanvasGradient | null = null
+
+/** hex + alpha → rgba 字符串（本地小工具，避免依赖 nav-math 未导出的解析函数） */
+function withAlpha2(hex: string, alpha: number): string {
+  const h = hex.length > 0 && hex.charCodeAt(0) == 35 ? hex.substring(1) : hex
+  let r = 0
+  let g = 0
+  let b = 0
+  if (h.length >= 6) {
+    r = parseInt(h.substring(0, 2), 16)
+    g = parseInt(h.substring(2, 4), 16)
+    b = parseInt(h.substring(4, 6), 16)
+  }
+  const a = Math.round(clamp01(alpha) * 1000) / 1000
+  return 'rgba(' + r + ',' + g + ',' + b + ',' + a + ')'
+}
+
+function edgeGradient(ctx: CanvasRenderingContext2D, theme: ResolvedTheme): CanvasGradient {
+  if (theme.isDefault) {
+    if (gEdgeCache == null) {
+      const g = ctx.createLinearGradient(0.0, BAR_Y, 0.0, BAR_Y + BAR_H)
+      g.addColorStop(0.0, 'rgba(238,247,255,0.85)')
+      g.addColorStop(0.5, 'rgba(165,190,240,0.50)')
+      g.addColorStop(1.0, 'rgba(165,178,230,0.62)')
+      gEdgeCache = g
+    }
+    return gEdgeCache
+  }
+  if (gEdgeCustomKey != theme.key || gEdgeCustomCache == null) {
+    const g = ctx.createLinearGradient(0.0, BAR_Y, 0.0, BAR_Y + BAR_H)
+    g.addColorStop(0.0, 'rgba(238,247,255,0.85)')
+    g.addColorStop(0.5, withAlpha2(theme.indicatorColor, 0.50))
+    g.addColorStop(1.0, withAlpha2(lerpColor(theme.indicatorColor, '#000000', 0.25), 0.62))
+    gEdgeCustomCache = g
+    gEdgeCustomKey = theme.key
+  }
+  return gEdgeCustomCache
+}
+let gEdgeCustomKey: string = ''
+let gEdgeCustomCache: CanvasGradient | null = null
+
+function topGradient(ctx: CanvasRenderingContext2D): CanvasGradient {
+  if (gTopCache == null) {
+    const g = ctx.createLinearGradient(0.0, BAR_Y, 0.0, BAR_Y + 46.0)
+    g.addColorStop(0.0, 'rgba(255,255,255,0.26)')
+    g.addColorStop(1.0, 'rgba(255,255,255,0.0)')
+    gTopCache = g
+  }
+  return gTopCache
+}
+
+// 原生 backdrop-filter 毛玻璃层只在 iOS（与 Web）启用：
+// Android 蒸汽模式实测该原生 view 会盖在 canvas 上方（隐藏 canvas 内容），所以 Android 改为在 canvas 里画半透明玻璃底。
+let lensNativeGlass = false
+// #ifdef APP-IOS || WEB
+lensNativeGlass = true
+// #endif
+
+export const SPEC_LENS: MXNavVariantSpec = {
+  width: 960.0,
+  height: 242.0,
+  slots: [175.0, 327.3, 479.5, 631.8, 784.0],
+  duration: 470.0,
+  hitTop: 18.0,
+  hitBottom: 224.0,
+  glass: lensNativeGlass,
+  glassLeft: BAR_X,
+  glassTop: BAR_Y,
+  glassWidth: BAR_W,
+  glassHeight: BAR_H,
+  glassRadius: BAR_R,
+  glassBlur: 11.0,
+  glassColor: 'rgba(128,158,225,0.30)',
+  glassBorder: 'rgba(210,230,255,0.55)'
+}
+
+/** 无原生毛玻璃层时（Android 等）：在 canvas 里画半透明玻璃胶囊底 */
+function drawBarBody(ctx: CanvasRenderingContext2D, theme: ResolvedTheme): void {
+  const barR = theme.isDefault ? BAR_R : Math.min(theme.radius, gBarW * 0.5)
+  roundRectPath(ctx, gBarX, gBarY, gBarW, gBarH, barR)
+  ctx.fillStyle = barBodyGradient(ctx, theme)
+  ctx.fill()
+}
+
+/** 玻璃条上的双描边与高光（模糊底由原生 glass 层负责，这里叠细边与顶部亮边） */
+function drawBarDecor(ctx: CanvasRenderingContext2D, theme: ResolvedTheme): void {
+  const barR = theme.isDefault ? BAR_R : Math.min(theme.radius, gBarW * 0.5)
+  // 内描边：距外缘约 5px 的第二圈细线
+  roundRectPath(ctx, gBarX + 5.0, gBarY + 5.0, gBarW - 10.0, gBarH - 10.0, Math.max(0.0, barR - 5.0))
+  ctx.lineWidth = 1.2
+  ctx.strokeStyle = 'rgba(255,255,255,0.34)'
+  ctx.stroke()
+
+  // 外描边：2px 亮线，上亮下暗
+  roundRectPath(ctx, gBarX + 1.0, gBarY + 1.0, gBarW - 2.0, gBarH - 2.0, Math.max(0.0, barR - 1.0))
+  ctx.lineWidth = 2.0
+  ctx.strokeStyle = edgeGradient(ctx, theme)
+  ctx.stroke()
+
+  // 顶部内高光：一段沿顶边的柔光带
+  ctx.save()
+  roundRectPath(ctx, gBarX + 2.0, gBarY + 2.0, gBarW - 4.0, gBarH - 4.0, Math.max(0.0, barR - 2.0))
+  ctx.clip()
+  ctx.fillStyle = topGradient(ctx)
+  ctx.fillRect(gBarX, gBarY, gBarW, 48.0)
+  ctx.restore()
+}
+
+// ---- 透镜渐变：全部定义在局部坐标（常数 × LENS_R），按 theme.key 缓存 ----
+// 透镜绘制在 translate(cx,cy)+scale(sx,sy) 内，梯度坐标随 CTM 作用到实际形变；
+// 已用动画中间帧与每帧新建版本逐像素比对（静止态 + 过渡帧均无差异）。
+
+let gShCache: CanvasGradient | null = null
+let gMainCache: CanvasGradient | null = null
+let gSpecCache: CanvasGradient | null = null
+let gRefCache: CanvasGradient | null = null
+let gBotCache: CanvasGradient | null = null
+let gLensCustomKey: string = ''
+let gShCustomCache: CanvasGradient | null = null
+let gMainCustomCache: CanvasGradient | null = null
+let gBotCustomCache: CanvasGradient | null = null
+
+function lensShadowGradient(ctx: CanvasRenderingContext2D, r: number, theme: ResolvedTheme): CanvasGradient {
+  if (theme.isDefault) {
+    if (gShCache == null) {
+      const g = ctx.createRadialGradient(0.0, 0.0, r * 0.55, 0.0, 0.0, r + 22.0)
+      g.addColorStop(0.0, 'rgba(8,18,60,0.46)')
+      g.addColorStop(0.72, 'rgba(8,18,60,0.34)')
+      g.addColorStop(1.0, 'rgba(8,18,60,0.0)')
+      gShCache = g
+    }
+    return gShCache
+  }
+  if (gLensCustomKey != theme.key || gShCustomCache == null) {
+    const c = lerpColor(theme.activeColor, '#000000', 0.25)
+    const k = theme.shadowIntensity
+    const g = ctx.createRadialGradient(0.0, 0.0, r * 0.55, 0.0, 0.0, r + 22.0)
+    g.addColorStop(0.0, withAlpha2(c, 0.46 * k))
+    g.addColorStop(0.72, withAlpha2(c, 0.34 * k))
+    g.addColorStop(1.0, withAlpha2(c, 0.0))
+    gShCustomCache = g
+  }
+  return gShCustomCache
+}
+
+function lensMainGradient(ctx: CanvasRenderingContext2D, r: number, theme: ResolvedTheme): CanvasGradient {
+  if (theme.isDefault) {
+    if (gMainCache == null) {
+      const g = ctx.createRadialGradient(-r * 0.38, -r * 0.34, r * 0.08, -r * 0.05, -r * 0.05, r * 1.12)
+      g.addColorStop(0.0, '#f8fdff')
+      g.addColorStop(0.34, '#e4f1ff')
+      g.addColorStop(0.62, '#cfe4ff')
+      g.addColorStop(0.86, '#bcd5fc')
+      g.addColorStop(1.0, '#aecbf8')
+      gMainCache = g
+    }
+    return gMainCache
+  }
+  if (gLensCustomKey != theme.key || gMainCustomCache == null) {
+    const edge = theme.indicatorColor
+    const deep = lerpColor(edge, '#000000', 0.22)
+    const g = ctx.createRadialGradient(-r * 0.38, -r * 0.34, r * 0.08, -r * 0.05, -r * 0.05, r * 1.12)
+    g.addColorStop(0.0, '#ffffff')
+    g.addColorStop(0.34, lerpColor('#ffffff', edge, 0.45))
+    g.addColorStop(0.62, edge)
+    g.addColorStop(0.86, deep)
+    g.addColorStop(1.0, lerpColor(deep, '#000000', 0.18))
+    gMainCustomCache = g
+  }
+  return gMainCustomCache
+}
+
+function lensSpecGradient(ctx: CanvasRenderingContext2D, r: number): CanvasGradient {
+  if (gSpecCache == null) {
+    const g = ctx.createRadialGradient(-r * 0.36, -r * 0.36, 0.0, -r * 0.36, -r * 0.36, r * 0.52)
+    g.addColorStop(0.0, 'rgba(255,255,255,0.88)')
+    g.addColorStop(1.0, 'rgba(255,255,255,0.0)')
+    gSpecCache = g
+  }
+  return gSpecCache
+}
+
+function lensRefGradient(ctx: CanvasRenderingContext2D, r: number): CanvasGradient {
+  if (gRefCache == null) {
+    const g = ctx.createRadialGradient(r * 0.34, r * 0.36, 0.0, r * 0.34, r * 0.36, r * 0.66)
+    g.addColorStop(0.0, 'rgba(255,255,255,0.52)')
+    g.addColorStop(1.0, 'rgba(255,255,255,0.0)')
+    gRefCache = g
+  }
+  return gRefCache
+}
+
+function lensBottomGradient(ctx: CanvasRenderingContext2D, r: number, theme: ResolvedTheme): CanvasGradient {
+  if (theme.isDefault) {
+    if (gBotCache == null) {
+      const g = ctx.createLinearGradient(0.0, r * 0.25, 0.0, r)
+      g.addColorStop(0.0, 'rgba(15,35,85,0.0)')
+      g.addColorStop(0.72, 'rgba(15,35,85,0.10)')
+      g.addColorStop(1.0, 'rgba(15,35,85,0.34)')
+      gBotCache = g
+    }
+    return gBotCache
+  }
+  if (gLensCustomKey != theme.key || gBotCustomCache == null) {
+    const c = lerpColor(theme.activeColor, '#000000', 0.2)
+    const g = ctx.createLinearGradient(0.0, r * 0.25, 0.0, r)
+    g.addColorStop(0.0, withAlpha2(c, 0.0))
+    g.addColorStop(0.72, withAlpha2(c, 0.10))
+    g.addColorStop(1.0, withAlpha2(c, 0.34))
+    gBotCustomCache = g
+  }
+  return gBotCustomCache
+}
+
+/** 画透镜（以透镜中心为局部原点，支持 scale 形变） */
+function paintLens(ctx: CanvasRenderingContext2D, cx: number, cy: number, sx: number, sy: number, r: number, theme: ResolvedTheme): void {
+  // 投影：右下深蓝软影（径向渐变，不用 shadowBlur）
+  ctx.save()
+  ctx.translate(cx, cy)
+  ctx.scale(sx, sy)
+  ctx.save()
+  ctx.translate(6.0, 13.0)
+  ctx.fillStyle = lensShadowGradient(ctx, r, theme)
+  ctx.beginPath()
+  ctx.arc(0.0, 0.0, r + 22.0, 0.0, Math.PI * 2.0, false)
+  ctx.fill()
+  ctx.restore()
+
+  // 透镜主体：径向渐变（高光在左上）
+  ctx.save()
+  ctx.beginPath()
+  ctx.arc(0.0, 0.0, r, 0.0, Math.PI * 2.0, false)
+  ctx.clip()
+
+  ctx.fillStyle = lensMainGradient(ctx, r, theme)
+  ctx.fillRect(-r - 2.0, -r - 2.0, r * 2.0 + 4.0, r * 2.0 + 4.0)
+
+  // 左上高光斑
+  ctx.fillStyle = lensSpecGradient(ctx, r)
+  ctx.fillRect(-r, -r, r * 2.0, r * 2.0)
+
+  // 右下反光
+  ctx.fillStyle = lensRefGradient(ctx, r)
+  ctx.fillRect(-r, -r, r * 2.0, r * 2.0)
+
+  // 底部内阴影（深蓝暗边，形成嵌入玻璃的厚度感）
+  ctx.fillStyle = lensBottomGradient(ctx, r, theme)
+  ctx.fillRect(-r, 0.0, r * 2.0, r)
+  ctx.restore()
+
+  // 内侧暗环（贴外沿 1.5px 深藏青暗环）
+  ctx.beginPath()
+  ctx.arc(0.0, 0.0, r - 2.2, 0.0, Math.PI * 2.0, false)
+  ctx.lineWidth = 1.6
+  ctx.strokeStyle = theme.isDefault ? 'rgba(15,35,85,0.34)' : withAlpha2(lerpColor(theme.activeColor, '#000000', 0.2), 0.34)
+  ctx.stroke()
+
+  // 外沿亮环（3px 亮白环）
+  ctx.beginPath()
+  ctx.arc(0.0, 0.0, r - 1.4, 0.0, Math.PI * 2.0, false)
+  ctx.lineWidth = 2.8
+  ctx.strokeStyle = 'rgba(255,255,255,0.80)'
+  ctx.stroke()
+
+  ctx.restore()
+}
+
+export function drawLens(ctx: CanvasRenderingContext2D, frame: MXNavFrame): void {
+  const items = frame.items
+  const count = items.length
+  if (count <= 0) return
+
+  const active = clamp(frame.activeIndex, 0, count - 1)
+  const prevRaw = clamp(frame.prevIndex, 0, count - 1)
+  const p = clamp01(frame.progress)
+  const rest = p >= 1.0 || prevRaw == active
+  const from = rest ? active : prevRaw
+  const to = active
+  const theme = frame.theme
+  beginLensFrame(theme)
+  const px = theme.paddingX > 0 ? theme.paddingX : 0.0
+  const slots = paddedSlots(resolveSlots(SPEC_LENS.slots, count), px)
+
+  const D = SPEC_LENS.duration
+  const t = p * D
+
+  const fromX = slots[from]
+  const toX = slots[to]
+  const dir = toX >= fromX ? 1.0 : -1.0
+
+  // ---- 透镜轨迹 / 形变
+  let lensX = toX
+  let sx = 1.0
+  let sy = 1.0
+  if (!rest) {
+    if (t < T_TRAVEL) {
+      const u = t / T_TRAVEL
+      lensX = lerp(fromX, toX, easeInOutSine(u))
+      const squeeze = Math.sin(Math.PI * u)
+      sx = 1.0 - 0.20 * squeeze
+      sy = 1.0 + 0.10 * squeeze
+    } else {
+      const tb = t - T_TRAVEL
+      const over = Math.exp(-tb / 48.0)
+      lensX = toX + dir * 8.5 * over
+      sx = 1.0 + 0.10 * over
+      sy = 1.0 - 0.05 * over
+    }
+  }
+
+  // ---- 1. 玻璃条：Android 等无原生毛玻璃层时先在 canvas 内铺半透明玻璃底，再叠描边与高光
+  if (!SPEC_LENS.glass) {
+    drawBarBody(ctx, theme)
+  }
+  drawBarDecor(ctx, theme)
+
+  // ---- 2. 计算每个图标的「被透镜吸进去」程度 k
+  const ks: number[] = []
+  for (let i = 0; i < count; i++) {
+    const d = Math.abs(slots[i] - lensX)
+    ks.push(clamp01((LENS_R - 14.0 - d) / 34.0))
+  }
+
+  const swBase = theme.iconStrokeWidth
+  const swSel = theme.isDefault ? STROKE_SEL : theme.iconStrokeWidth * (STROKE_SEL / STROKE_BASE)
+
+  // ---- 3. 未选中图标（白色）：画在透镜之下（透镜扫过时把它们盖住）
+  for (let i = 0; i < count; i++) {
+    if (ks[i] >= 0.5) continue
+    const k = ks[i]
+    const base = items[i].iconSize != null ? items[i].iconSize : theme.iconSize
+    const size = navIconNaturalSize(items[i].icon, lerp(base, base * 1.4, k))
+    drawNavIcon(ctx, items[i].icon, slots[i], gIconCY, size, iconColorAt(items[i], theme, k), swBase)
+  }
+
+  // ---- 4. 透镜
+  paintLens(ctx, lensX, gLensCY, sx, sy, LENS_R, theme)
+
+  // ---- 5. 透镜内的选中图标（深藏青、放大 1.4×、描边 8）
+  for (let i = 0; i < count; i++) {
+    if (ks[i] < 0.5) continue
+    const k = ks[i]
+    const cy = lerp(gIconCY, gIconCYSel, k)
+    const base = items[i].iconSize != null ? items[i].iconSize : theme.iconSize
+    const size = navIconNaturalSize(items[i].icon, lerp(base, base * 1.4, k))
+    const sw = lerp(swBase, swSel, k)
+    drawNavIcon(ctx, items[i].icon, slots[i], cy, size, iconColorAt(items[i], theme, k), sw)
+  }
+}

@@ -1,0 +1,307 @@
+/**
+ * 五枚通用底部导航图标（home / discover / message / bookmark / person）。
+ *
+ * 并按统一规范做过比例微调：
+ * - 统一 lineCap/lineJoin = 'round'，描边宽度由调用方按款传入（如 01 未选中 4.6px、选中约 5.6px）。
+ * - size = 图标包围盒「最大边」的目标边长（逻辑 px）。内部换算：scale = size / max(框宽, 框高)，
+ *   路径中心线坐标按 scale 缩放；描边以实际 strokeWidth（逻辑 px）居中描在中心线上，所以
+ *   最终外沿包围盒 ≈ size +（实际描边 - 参考描边）。
+ * - 每个图标框把自己的「视觉中心」放在 (cx, cy)：
+ *     home     : 框 100×100，中心 (50, 50)
+ *     discover : 框 100×100，中心 (50, 50)（圆环略扁：rx=44.8, ry=42.5，用 scale+arc 画）
+ *     message  : 框 100×100，中心 (50, 50)（气泡主体居中，尾巴向左下探出）
+ *     bookmark : 框 100×115，中心 (50, 57.5)（最大边是高度）
+ *     person   : 框 100×108，中心 (50, 54)（圆头 + 肩弧，肩比头宽约 1.83 倍 ≈ 实测 0.92 宽高比）
+ *
+ * 注意：bookmark 有两种形态——02 浮岛让位顶部带「上部短横线」，其余款为
+ * 「书签带 + 内凹 V 口」（无短横线）；默认按后者绘制，置 BOOKMARK_TOP_LINE = true
+ * 可切换为带横线版本。
+ */
+
+// 参考描边（单位）：仅用于说明，实际描边由 strokeWidth 决定
+const HOME_BOX_W = 100.0
+const HOME_BOX_H = 100.0
+
+const DISCOVER_BOX_W = 100.0
+const DISCOVER_BOX_H = 100.0
+const DISCOVER_RX = 44.8
+const DISCOVER_RY = 43.0
+
+const MESSAGE_BOX_W = 100.0
+const MESSAGE_BOX_H = 100.0
+
+const BOOKMARK_BOX_W = 100.0
+const BOOKMARK_BOX_H = 115.0
+
+const PERSON_BOX_W = 100.0
+const PERSON_BOX_H = 108.0
+
+const BOOKMARK_TOP_LINE = false
+
+/** 各图标相对 base 的天然尺寸系数（让五枚图标在视觉重量上保持均衡） */
+export function navIconNaturalSize(icon: string, base: number): number {
+  if (icon == 'discover') return base * 1.04
+  if (icon == 'message') return base * 1.08
+  if (icon == 'bookmark') return base * 0.97
+  if (icon == 'person') return base * 1.05
+  return base
+}
+
+type IconMetrics = {
+  bw: number
+  bh: number
+  bcx: number
+  bcy: number
+}
+
+function metricsOf(name: string): IconMetrics {
+  if (name == 'discover') {
+    const m: IconMetrics = { bw: DISCOVER_BOX_W, bh: DISCOVER_BOX_H, bcx: 50.0, bcy: 50.0 }
+    return m
+  }
+  if (name == 'message') {
+    // 气泡主体（y 5.5..74）居中于图标 cy（预期观感气泡中心比槽位 y 高约 1.6px，尾巴向下探出）
+    const m: IconMetrics = { bw: MESSAGE_BOX_W, bh: MESSAGE_BOX_H, bcx: 50.0, bcy: 42.6 }
+    return m
+  }
+  if (name == 'bookmark') {
+    const m: IconMetrics = { bw: BOOKMARK_BOX_W, bh: BOOKMARK_BOX_H, bcx: 50.0, bcy: 57.5 }
+    return m
+  }
+  if (name == 'person') {
+    const m: IconMetrics = { bw: PERSON_BOX_W, bh: PERSON_BOX_H, bcx: 50.0, bcy: 54.0 }
+    return m
+  }
+  const m: IconMetrics = { bw: HOME_BOX_W, bh: HOME_BOX_H, bcx: 50.0, bcy: 50.0 }
+  return m
+}
+
+/**
+ * 画一枚导航图标。
+ * @param name home | discover | message | bookmark | person
+ * @param cx, cy 图标视觉中心（逻辑 px）
+ * @param size 图标包围盒最大边目标边长（逻辑 px）
+ * @param color 线/填充颜色（#rrggbb 或 rgba 字符串）
+ * @param strokeWidth 描边宽度（逻辑 px）
+ */
+export function drawNavIcon(ctx: CanvasRenderingContext2D, name: string, cx: number, cy: number, size: number, color: string, strokeWidth: number): void {
+  if (size <= 0 || strokeWidth <= 0) return
+  const m = metricsOf(name)
+  const maxSide = m.bw > m.bh ? m.bw : m.bh
+  const s = size / maxSide
+  const ox = cx - m.bcx * s
+  const oy = cy - m.bcy * s
+
+  // 先设置描边/填充状态，再 save（这样 restore 后状态仍在）
+  ctx.lineWidth = strokeWidth
+  ctx.lineCap = 'round'
+  ctx.lineJoin = 'round'
+  ctx.strokeStyle = color
+  ctx.fillStyle = color
+
+  // 进入单位坐标建路径（路径在命令加入时按当时 CTM 烘焙，restore 后仍是同一路径）
+  const beginUnit = (): void => {
+    ctx.save()
+    ctx.translate(ox, oy)
+    ctx.scale(s, s)
+    ctx.beginPath()
+  }
+  const endUnit = (): void => {
+    ctx.restore()
+  }
+
+  if (name == 'discover') {
+    // 圆环（略扁椭圆：在局部坐标里 scale(1, RY/RX) 后 arc；不能用 ellipse）
+    ctx.save()
+    ctx.translate(ox, oy)
+    ctx.scale(s, s)
+    ctx.save()
+    ctx.translate(50.0, 50.0)
+    ctx.scale(1.0, DISCOVER_RY / DISCOVER_RX)
+    ctx.beginPath()
+    ctx.arc(0, 0, DISCOVER_RX, 0, Math.PI * 2, false)
+    ctx.restore()
+    ctx.restore()
+    ctx.stroke()
+
+    // 叶形/菱形指针（实心，长轴左上→右下）
+    // 预期观感 01 的指针实测是四角圆润的菱形（顶点左上(27.9,32) · 右上(59.7,42.1) · 右下(73.6,68) · 左下(38.4,58.8)），
+    // 预期观感的指针是四角圆润菱形（非两控制点叶形），这里按四角 + 圆角过渡画。
+    beginUnit()
+    ctx.moveTo(33.15, 45.4)
+    ctx.quadraticCurveTo(27.9, 32.0, 43.8, 37.05)
+    ctx.quadraticCurveTo(59.7, 42.1, 66.65, 55.05)
+    ctx.quadraticCurveTo(73.6, 68.0, 56.0, 63.4)
+    ctx.quadraticCurveTo(38.4, 58.8, 33.15, 45.4)
+    ctx.closePath()
+    endUnit()
+    ctx.fill()
+    return
+  }
+
+  if (name == 'message') {
+    // 气泡 + 左下尾巴（一笔闭合路径：圆角矩形轮廓，左下角改为尾巴）
+    beginUnit()
+    ctx.moveTo(18.5, 5.5)
+    ctx.lineTo(81.5, 5.5)
+    ctx.quadraticCurveTo(94.5, 5.5, 94.5, 18.5)
+    ctx.lineTo(94.5, 61.0)
+    ctx.quadraticCurveTo(94.5, 74.0, 81.5, 74.0)
+    ctx.lineTo(49.0, 74.0)
+    ctx.quadraticCurveTo(46.0, 74.0, 43.5, 76.5)
+    ctx.lineTo(29.0, 91.5)
+    ctx.quadraticCurveTo(26.0, 94.5, 24.0, 90.5)
+    ctx.lineTo(21.5, 75.5)
+    ctx.quadraticCurveTo(21.0, 72.0, 17.5, 71.0)
+    ctx.quadraticCurveTo(5.5, 68.0, 5.5, 56.0)
+    ctx.lineTo(5.5, 18.5)
+    ctx.quadraticCurveTo(5.5, 5.5, 18.5, 5.5)
+    ctx.closePath()
+    endUnit()
+    ctx.stroke()
+
+    // 三个实心圆点
+    ctx.save()
+    ctx.translate(ox, oy)
+    ctx.scale(s, s)
+    ctx.beginPath()
+    ctx.arc(27.0, 40.5, 5.0, 0, Math.PI * 2, false)
+    ctx.restore()
+    ctx.fill()
+    ctx.save()
+    ctx.translate(ox, oy)
+    ctx.scale(s, s)
+    ctx.beginPath()
+    ctx.arc(47.5, 40.5, 5.0, 0, Math.PI * 2, false)
+    ctx.restore()
+    ctx.fill()
+    ctx.save()
+    ctx.translate(ox, oy)
+    ctx.scale(s, s)
+    ctx.beginPath()
+    ctx.arc(68.0, 40.5, 5.0, 0, Math.PI * 2, false)
+    ctx.restore()
+    ctx.fill()
+    return
+  }
+
+  if (name == 'bookmark') {
+    // 书签带（顶部圆角，底部内凹 V 口）
+    beginUnit()
+    ctx.moveTo(6.0, 109.0)
+    ctx.lineTo(6.0, 17.0)
+    ctx.quadraticCurveTo(6.0, 6.0, 17.0, 6.0)
+    ctx.lineTo(83.0, 6.0)
+    ctx.quadraticCurveTo(94.0, 6.0, 94.0, 17.0)
+    ctx.lineTo(94.0, 109.0)
+    ctx.lineTo(50.0, 83.0)
+    ctx.closePath()
+    endUnit()
+    ctx.stroke()
+    if (BOOKMARK_TOP_LINE) {
+      beginUnit()
+      ctx.moveTo(29.0, 33.5)
+      ctx.lineTo(71.0, 33.5)
+      endUnit()
+      ctx.stroke()
+    }
+    return
+  }
+
+  if (name == 'person') {
+    // 头：圆环
+    beginUnit()
+    ctx.arc(50.0, 30.0, 24.0, 0, Math.PI * 2, false)
+    endUnit()
+    ctx.stroke()
+    // 肩：半椭圆穹顶 + 底边直线（底角由 round join 自然圆化）
+    beginUnit()
+    ctx.moveTo(6.0, 102.0)
+    ctx.save()
+    ctx.translate(50.0, 102.0)
+    ctx.scale(1.0, 32.0 / 44.0)
+    ctx.arc(0, 0, 44.0, Math.PI, Math.PI * 2.0, false)
+    ctx.restore()
+    ctx.closePath()
+    endUnit()
+    ctx.stroke()
+    return
+  }
+
+  if (name == 'home') {
+    // 屋形（屋脊 + 两斜边 + 圆角檐/底角）
+    beginUnit()
+    ctx.moveTo(50.0, 8.0)
+    ctx.lineTo(87.0, 41.5)
+    ctx.quadraticCurveTo(94.0, 48.0, 94.0, 57.0)
+    ctx.lineTo(94.0, 84.0)
+    ctx.quadraticCurveTo(94.0, 92.0, 86.0, 92.0)
+    ctx.lineTo(14.0, 92.0)
+    ctx.quadraticCurveTo(6.0, 92.0, 6.0, 84.0)
+    ctx.lineTo(6.0, 57.0)
+    ctx.quadraticCurveTo(6.0, 48.0, 13.0, 41.5)
+    ctx.closePath()
+    endUnit()
+    ctx.stroke()
+    // 门：n 形拱（与底边共用底线）
+    beginUnit()
+    ctx.moveTo(38.0, 92.0)
+    ctx.lineTo(38.0, 69.0)
+    ctx.quadraticCurveTo(38.0, 63.0, 44.0, 63.0)
+    ctx.lineTo(56.0, 63.0)
+    ctx.quadraticCurveTo(62.0, 63.0, 62.0, 69.0)
+    ctx.lineTo(62.0, 92.0)
+    endUnit()
+    ctx.stroke()
+    return
+  }
+
+  // 未知图标兜底：圆角方框（不崩）
+  beginUnit()
+  ctx.arc(50.0, 50.0, 38.0, 0, Math.PI * 2, false)
+  endUnit()
+  ctx.stroke()
+}
+
+/**
+ * 款 02（浮岛让位）专用：预期观感 02 的 bookmark 图标顶部带一根短横线（图标规范 的画法），
+ * 与 01/04/09/10 的无横线 bookmark 不同。几何/描边与 drawNavIcon 的 bookmark 完全一致，
+ * 只多画那根短横线；其它图标请继续调用 drawNavIcon，本函数不改变 drawNavIcon 的行为。
+ */
+export function drawNavBookmarkTopLine(ctx: CanvasRenderingContext2D, cx: number, cy: number, size: number, color: string, strokeWidth: number): void {
+  if (size <= 0 || strokeWidth <= 0) return
+  const m = metricsOf('bookmark')
+  const s = size / (m.bw > m.bh ? m.bw : m.bh)
+  const ox = cx - m.bcx * s
+  const oy = cy - m.bcy * s
+
+  ctx.lineWidth = strokeWidth
+  ctx.lineCap = 'round'
+  ctx.lineJoin = 'round'
+  ctx.strokeStyle = color
+  ctx.fillStyle = color
+
+  ctx.save()
+  ctx.translate(ox, oy)
+  ctx.scale(s, s)
+  ctx.beginPath()
+  ctx.moveTo(6.0, 109.0)
+  ctx.lineTo(6.0, 17.0)
+  ctx.quadraticCurveTo(6.0, 6.0, 17.0, 6.0)
+  ctx.lineTo(83.0, 6.0)
+  ctx.quadraticCurveTo(94.0, 6.0, 94.0, 17.0)
+  ctx.lineTo(94.0, 109.0)
+  ctx.lineTo(50.0, 83.0)
+  ctx.closePath()
+  ctx.restore()
+  ctx.stroke()
+
+  ctx.save()
+  ctx.translate(ox, oy)
+  ctx.scale(s, s)
+  ctx.beginPath()
+  ctx.moveTo(29.0, 33.5)
+  ctx.lineTo(71.0, 33.5)
+  ctx.restore()
+  ctx.stroke()
+}

@@ -1,0 +1,150 @@
+/**
+ * mx-bottom-nav 公共类型与默认数据（所有 10 款底部导航共用）。
+ *
+ * 坐标约定：
+ * - 每款的逻辑画布宽度统一为 960（横向与目标分辨率一致），高度按款取；
+ *   导航条在画布内水平居中于 x=480，纵向布局按各款 spec 定义。
+ * - 主组件按「实测根宽 / spec.width」整体缩放，所以各款在画布内直接使用像素坐标即可。
+ */
+
+/** 底部导航项 */
+export type MXNavItem = {
+  /** 唯一 key，用于 v-model / change 事件 */
+  key: string
+  /** 中文标签（伸缩标签款显示在胶囊内，其它款可能不显示） */
+  label: string
+  /** 图标名：home | discover | message | bookmark | person */
+  icon: string
+  /** P0 单项覆盖：该项未选中主色（仅 expand/split 生效；null = 取主题 inactiveColor） */
+  color?: string | null
+  /** P0 单项覆盖：该项选中主色（仅 expand/split 生效；null = 取主题 activeColor） */
+  activeColor?: string | null
+  /** P0 单项覆盖：该项标签色（仅 expand/split 生效；null = 取主题 labelColor/labelActiveColor） */
+  labelColor?: string | null
+  /** P0 单项覆盖：该项图标基础边长（逻辑 px；仅 expand/split 生效） */
+  iconSize?: number | null
+}
+
+/**
+ * 主题 token 覆盖（P0 核心字段，全部可选）。
+ * 合并优先级：各款内置默认 < preset < theme < items 单项覆盖。
+ * 未提供任何字段时，逐字段等于对应款现状硬编码值（零回归）。
+ */
+export type MXNavTheme = {
+  /** 选中主色（胶囊/圆/磁贴/卡片等） */
+  activeColor?: string | null
+  /** 未选中主色（图标/环图标色） */
+  inactiveColor?: string | null
+  /** 条体主色；只给本字段时按同色处理 */
+  barColor?: string | null
+  /** 条体渐变起点（与 barColorTo 同时提供时优先于 barColor） */
+  barColorFrom?: string | null
+  /** 条体渐变终点（与 barColorFrom 同时提供时优先于 barColor） */
+  barColorTo?: string | null
+  /** 未选中 / 淡出标签色 */
+  labelColor?: string | null
+  /** 选中标签色 */
+  labelActiveColor?: string | null
+  /** 标签字号（逻辑 px） */
+  fontSize?: number | null
+  /** 标签字重 */
+  fontWeight?: string | number | null
+  /** 标签字体族 */
+  fontFamily?: string | null
+  /** 图标基础边长（逻辑 px） */
+  iconSize?: number | null
+  /** 图标描边宽（逻辑 px） */
+  iconStrokeWidth?: number | null
+  /** 指示器色（线/点/灯条/光环等） */
+  indicatorColor?: string | null
+  /** 主容器圆角（条/卡片/外壳） */
+  radius?: number | null
+  /** 横向内边距（逻辑 px，默认 0） */
+  paddingX?: number | null
+  /** 纵向内边距（逻辑 px，默认 0） */
+  paddingY?: number | null
+  /** 整体绘制高度等比缩放（默认 1.0；不单独拉伸圆形） */
+  heightScale?: number | null
+  /** 投影强度系数（0=关闭，1=现状） */
+  shadowIntensity?: number | null
+}
+
+/** resolveTheme 产出的完整不可变主题（所有字段已补齐默认值，可安全注入 MXNavFrame） */
+export type ResolvedTheme = {
+  activeColor: string
+  inactiveColor: string
+  barColor: string
+  barColorFrom: string
+  barColorTo: string
+  labelColor: string
+  labelActiveColor: string
+  fontSize: number
+  fontWeight: string
+  fontFamily: string
+  iconSize: number
+  iconStrokeWidth: number
+  indicatorColor: string
+  radius: number
+  paddingX: number
+  paddingY: number
+  heightScale: number
+  shadowIntensity: number
+  /** 主题签名（空串 = 该款现状默认；供各款缓存键使用） */
+  key: string
+  /** 是否等于该款现状默认（true 时各款走原精确常量路径，保证逐像素零回归） */
+  isDefault: boolean
+}
+
+/** 单款导航的静态规格（由各 variants/nav-xxx.uts 导出，注册到 nav-registry.uts） */
+export type MXNavVariantSpec = {
+  /** 逻辑画布宽（统一 960） */
+  width: number
+  /** 逻辑画布高（含投影/突出元素，按款不同） */
+  height: number
+  /** 5 个槽位中心 x（逻辑 px）；items 数量不为 5 时主组件按首尾槽位线性均分 */
+  slots: number[]
+  /** 切换动画主时长 ms（progress 0→1 线性映射到该时长；缓动/弹簧由各款 draw 内自行映射） */
+  duration: number
+  /** 可点击的纵向范围（逻辑 px，相对画布顶部） */
+  hitTop: number
+  hitBottom: number
+  /** 是否需要在 canvas 下层放原生 backdrop-filter 毛玻璃层（仅 04 磨砂透镜为 true） */
+  glass: boolean
+  glassLeft: number
+  glassTop: number
+  glassWidth: number
+  glassHeight: number
+  glassRadius: number
+  glassBlur: number
+  glassColor: string
+  glassBorder: string
+}
+
+/** 每帧传给各款 draw 函数的确定性帧数据（只依赖这些字段即可重放） */
+export type MXNavFrame = {
+  items: MXNavItem[]
+  /** 目标下标 */
+  activeIndex: number
+  /** 切换前下标（progress=1 或静止时等于 activeIndex） */
+  prevIndex: number
+  /** 0..1 线性进度；1 = 静止终态 */
+  progress: number
+  /** 是否正在动画中 */
+  moving: boolean
+  /** 已解析的完整主题（由宿主 resolveTheme 注入，各款只读） */
+  theme: ResolvedTheme
+}
+
+function makeDefaultItem(key: string, label: string, icon: string): MXNavItem {
+  const item: MXNavItem = { key: key, label: label, icon: icon }
+  return item
+}
+
+/** 默认 5 项：首页 / 发现 / 消息 / 收藏 / 我的 */
+export const MX_NAV_DEFAULT_ITEMS: MXNavItem[] = [
+  makeDefaultItem('home', '首页', 'home'),
+  makeDefaultItem('discover', '发现', 'discover'),
+  makeDefaultItem('message', '消息', 'message'),
+  makeDefaultItem('bookmark', '收藏', 'bookmark'),
+  makeDefaultItem('person', '我的', 'person')
+]

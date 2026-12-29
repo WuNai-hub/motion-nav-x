@@ -1,0 +1,301 @@
+/**
+ * 款 09 · 双岛开合（split）
+ *
+ *
+ * 逻辑画布 960×250：
+ * - x 向按原像素宽度等比（白岛总范围 x≈84..875，蓝圆圆心静止在槽位中心，槽位 [156, 318, 479.5, 641, 803]）；
+ * - y 向上偏移 Y_OFF = 220：白岛 y 271.5..421.5 → 逻辑 51.5..201.5（高 150，r=75）；
+ *   蓝圆静止圆心 (槽 cx, 331) → 逻辑 111（d=153）；未选中图标 cy 346.5 → 126.5；
+ *   蓝圆内图标 cy 332 → 112。
+ *
+ * 动效（duration 340ms）：
+ * - 蓝圆从旧槽沿抛物线跳到新槽（水平 easeInOutSine，垂直抬升 sin(πp)·45px），
+ *   飞行中水平拉伸 +15%、垂直压扁 −5%；
+ * - 白岛被蓝圆切开：左侧图标合并成左岛、右侧合并成右岛（单图标时为圆），
+ *   岛的内缘跟着蓝圆留缝；被圆扫过的图标变白并放大 1.2×、上移 14px。
+ */
+
+import { MXNavFrame, MXNavItem, MXNavVariantSpec, ResolvedTheme } from '../nav-types.uts'
+import { clamp01, clamp, lerp, easeInOutSine, lerpColor, resolveSlots, roundRectPath, safeScale } from '../nav-math.uts'
+import { drawNavIcon, navIconNaturalSize } from '../nav-icons.uts'
+
+const Y_OFF = 200.0
+
+const ISLAND_TOP = 271.5 - Y_OFF
+const ISLAND_H = 150.0
+const ISLAND_R = 75.0
+const EDGE_PAD = 72.0
+const CIRCLE_R = 76.5
+const CIRCLE_REST_CY = 331.0 - Y_OFF
+
+const ICON_CY = 346.5 - Y_OFF
+const ICON_CY_SEL = 332.0 - Y_OFF
+const ICON_BASE = 52.0
+const LABEL_NONE = 0.0
+
+const COLOR_ICON = '#1b2034'
+const COLOR_ICON_SEL = '#ffffff'
+
+const JUMP_AMP = 45.0
+const STRETCH = 0.15
+const SQUASH = 0.05
+
+export const SPEC_SPLIT: MXNavVariantSpec = {
+  width: 960.0,
+  height: 262.0,
+  slots: [156.0, 318.0, 479.5, 641.0, 803.0],
+  duration: 340.0,
+  hitTop: 40.0,
+  hitBottom: 232.0,
+  glass: false,
+  glassLeft: 0.0,
+  glassTop: 0.0,
+  glassWidth: 0.0,
+  glassHeight: 0.0,
+  glassRadius: 0.0,
+  glassBlur: 0.0,
+  glassColor: '',
+  glassBorder: ''
+}
+
+// ---------------------------------------------------------------- 静态渐变缓存
+// 白岛竖渐变的坐标与颜色全部为常量（与岛宽无关），惰性创建一次后跨帧复用。
+// 蓝圆的主渐变/高光渐变在 translate/scale 形变坐标系内定义且圆心随位置移动，
+// 无法作为常量缓存，仍逐帧创建。
+let gIslandCache: CanvasGradient | null = null
+
+function islandGradient(ctx: CanvasRenderingContext2D, theme: ResolvedTheme): CanvasGradient {
+  if (theme.isDefault) {
+    if (gIslandCache == null) {
+      const g = ctx.createLinearGradient(0.0, ISLAND_TOP, 0.0, ISLAND_TOP + ISLAND_H)
+      g.addColorStop(0.0, '#ffffff')
+      g.addColorStop(0.5, '#fbfdfe')
+      g.addColorStop(1.0, '#f6f7f9')
+      gIslandCache = g
+    }
+    return gIslandCache
+  }
+  const g = ctx.createLinearGradient(0.0, ISLAND_TOP, 0.0, ISLAND_TOP + ISLAND_H)
+  g.addColorStop(0.0, theme.barColorFrom)
+  g.addColorStop(1.0, theme.barColorTo)
+  return g
+}
+
+/** 蓝圆主渐变：默认走原 4 停靠点；单项 activeColor / 主题 activeColor 由该色向黑派生 */
+function circleGradient(ctx: CanvasRenderingContext2D, theme: ResolvedTheme, overrideColor: string | null): CanvasGradient {
+  const g = ctx.createLinearGradient(-CIRCLE_R, -CIRCLE_R, CIRCLE_R, CIRCLE_R)
+  if (overrideColor == null && theme.isDefault) {
+    g.addColorStop(0.0, '#5190f7')
+    g.addColorStop(0.3, '#3d7af1')
+    g.addColorStop(0.62, '#2c60e5')
+    g.addColorStop(1.0, '#2044bd')
+    return g
+  }
+  const c = overrideColor != null ? overrideColor : theme.activeColor
+  g.addColorStop(0.0, c)
+  g.addColorStop(0.3, lerpColor(c, '#000000', 0.20))
+  g.addColorStop(0.62, lerpColor(c, '#000000', 0.45))
+  g.addColorStop(1.0, lerpColor(c, '#000000', 0.80))
+  return g
+}
+
+/** 投影强度：默认原样；自定义把 rgba 的 alpha 乘以系数 */
+function scaleRgbaAlpha(s: string, k: number): string {
+  if (k == 1.0) return s
+  const i = s.lastIndexOf(',')
+  const j = s.lastIndexOf(')')
+  if (i < 0 || j < 0 || j <= i) return s
+  const a = parseFloat(s.substring(i + 1, j)) * k
+  return s.substring(0, i + 1) + ('' + a) + ')'
+}
+
+/** 白岛 / 蓝圆的柔和投影（多层低 alpha，向下方拖尾；8 层 → 5 层，alpha 按层数补偿保持叠级黑度） */
+function drawIslandShadow(ctx: CanvasRenderingContext2D, x0: number, x1: number, isBlue: boolean, theme: ResolvedTheme): void {
+  const w = x1 - x0
+  if (w <= 2.0) return
+  const k = theme.shadowIntensity
+  if (k <= 0.0) return
+  const base = isBlue ? 'rgba(30,60,160,0.048)' : 'rgba(85,105,150,0.045)'
+  const style = k == 1.0 ? base : scaleRgbaAlpha(base, k)
+  const layers = 5
+  for (let i = 0; i < layers; i++) {
+    const r = 1.5 + 15.0 * i / (layers - 1)
+    const xs = r * 1.4
+    const bottom = ISLAND_TOP + ISLAND_H + 3.0 + r * 1.0
+    const h = 18.0 + r * 1.1
+    roundRectPath(ctx, x0 + 4.0 - xs, bottom - h, w - 8.0 + 2.0 * xs, h, 10.0 + r * 0.5)
+    ctx.fillStyle = style
+    ctx.fill()
+  }
+}
+
+/** 白色岛（胶囊或圆） */
+function drawWhiteIsland(ctx: CanvasRenderingContext2D, x0: number, x1: number, theme: ResolvedTheme): void {
+  const w = x1 - x0
+  if (w <= 2.0) return
+  const islandR = theme.isDefault ? ISLAND_R : theme.radius
+  const r = Math.min(islandR, w * 0.5)
+  roundRectPath(ctx, x0, ISLAND_TOP, w, ISLAND_H, r)
+  ctx.fillStyle = islandGradient(ctx, theme)
+  ctx.fill()
+  roundRectPath(ctx, x0 + 0.5, ISLAND_TOP + 0.5, w - 1.0, ISLAND_H - 1.0, Math.max(0.0, r - 0.5))
+  ctx.lineWidth = 1.0
+  ctx.strokeStyle = 'rgba(140,155,185,0.16)'
+  ctx.stroke()
+}
+
+/** 蓝色圆（支持挤压拉伸；选中项 activeColor 覆盖优先） */
+function drawBlueCircle(ctx: CanvasRenderingContext2D, cx: number, cy: number, sx: number, sy: number, theme: ResolvedTheme, overrideColor: string | null): void {
+  ctx.save()
+  ctx.translate(cx, cy)
+  ctx.scale(safeScale(sx, 0.02), safeScale(sy, 0.02))
+
+  // 主渐变（135° 左上亮右下深）
+  ctx.beginPath()
+  ctx.arc(0.0, 0.0, CIRCLE_R, 0.0, Math.PI * 2.0, false)
+  const g = circleGradient(ctx, theme, overrideColor)
+  ctx.fillStyle = g
+  ctx.fill()
+
+  // 顶部内缘亮弧
+  ctx.beginPath()
+  ctx.arc(0.0, 0.0, CIRCLE_R - 5.0, Math.PI * 1.18, Math.PI * 1.82, false)
+  ctx.lineWidth = 3.0
+  ctx.lineCap = 'round'
+  ctx.strokeStyle = 'rgba(255,255,255,0.30)'
+  ctx.stroke()
+
+  // 左上高光斑
+  const gSpec = ctx.createRadialGradient(-CIRCLE_R * 0.34, -CIRCLE_R * 0.44, 0.0, -CIRCLE_R * 0.34, -CIRCLE_R * 0.44, CIRCLE_R * 0.66)
+  gSpec.addColorStop(0.0, 'rgba(160,200,255,0.42)')
+  gSpec.addColorStop(1.0, 'rgba(160,200,255,0.0)')
+  ctx.beginPath()
+  ctx.arc(0.0, 0.0, CIRCLE_R, 0.0, Math.PI * 2.0, false)
+  ctx.fillStyle = gSpec
+  ctx.fill()
+
+  // 底部暗缘
+  ctx.beginPath()
+  ctx.arc(0.0, 0.0, CIRCLE_R - 1.2, Math.PI * 0.15, Math.PI * 0.85, false)
+  ctx.lineWidth = 2.4
+  ctx.strokeStyle = 'rgba(22,50,150,0.55)'
+  ctx.stroke()
+
+  // 外沿细亮边
+  ctx.beginPath()
+  ctx.arc(0.0, 0.0, CIRCLE_R - 0.8, 0.0, Math.PI * 2.0, false)
+  ctx.lineWidth = 1.2
+  ctx.strokeStyle = 'rgba(255,255,255,0.20)'
+  ctx.stroke()
+
+  ctx.restore()
+}
+
+export function drawSplit(ctx: CanvasRenderingContext2D, frame: MXNavFrame): void {
+  const items = frame.items
+  const count = items.length
+  if (count <= 0) return
+
+  const active = clamp(frame.activeIndex, 0, count - 1)
+  const prevRaw = clamp(frame.prevIndex, 0, count - 1)
+  const p = clamp01(frame.progress)
+  const rest = p >= 1.0 || prevRaw == active
+  const from = rest ? active : prevRaw
+  const to = active
+
+  const slots = resolveSlots(SPEC_SPLIT.slots, count)
+  const theme = frame.theme
+  const swGround = theme.iconStrokeWidth
+  const swCarry = theme.isDefault ? 6.6 : theme.iconStrokeWidth * (6.6 / 4.5)
+  const fromX = slots[from]
+  const toX = slots[to]
+
+  // ---- 蓝圆位置 / 形变
+  let cx = toX
+  let cy = CIRCLE_REST_CY
+  let sx = 1.0
+  let sy = 1.0
+  let arc = 0.0
+  if (!rest) {
+    cx = lerp(fromX, toX, easeInOutSine(p))
+    arc = Math.sin(Math.PI * p)
+    cy = CIRCLE_REST_CY - JUMP_AMP * arc
+    sx = 1.0 + STRETCH * arc
+    sy = 1.0 - SQUASH * arc
+  }
+
+  // ---- 计算两侧白岛：内缘跟随蓝圆（留缝 18→30px），外缘贴首尾槽位；单侧至少 150 宽（圆/胶囊）
+  const gap = 18.0 + 12.0 * arc
+  const leftX0 = slots[0] - EDGE_PAD
+  const rightX1 = slots[count - 1] + EDGE_PAD
+  let leftX1 = 0.0
+  let hasLeft = false
+  if (cx > slots[0] + 22.0) {
+    hasLeft = true
+    leftX1 = cx - CIRCLE_R - gap
+    if (leftX1 - leftX0 < ISLAND_H) {
+      leftX1 = leftX0 + ISLAND_H
+    }
+  }
+  let rightX0 = 0.0
+  let hasRight = false
+  if (cx < slots[count - 1] - 22.0) {
+    hasRight = true
+    rightX0 = cx + CIRCLE_R + gap
+    if (rightX1 - rightX0 < ISLAND_H) {
+      rightX0 = rightX1 - ISLAND_H
+    }
+  }
+
+  // ---- 地面图标可见性：被蓝圆横跨覆盖的图标隐藏；起飞后旧选中图标随之被带走
+  const hidden: boolean[] = []
+  for (let i = 0; i < count; i++) {
+    const d = Math.abs(slots[i] - cx)
+    let hide = d < CIRCLE_R + 10.5
+    if (!rest && i == from) hide = true
+    hidden.push(hide)
+  }
+
+  // ---- 1. 投影 + 白岛 + 蓝圆
+  if (hasLeft && leftX1 > leftX0 + 2.0) drawIslandShadow(ctx, leftX0, leftX1, false, theme)
+  if (hasRight && rightX1 > rightX0 + 2.0) drawIslandShadow(ctx, rightX0, rightX1, false, theme)
+  drawIslandShadow(ctx, cx - CIRCLE_R * sx, cx + CIRCLE_R * sx, true, theme)
+
+  if (hasLeft && leftX1 > leftX0 + 2.0) drawWhiteIsland(ctx, leftX0, leftX1, theme)
+  if (hasRight && rightX1 > rightX0 + 2.0) drawWhiteIsland(ctx, rightX0, rightX1, theme)
+  // 蓝圆主色：该项 activeColor 覆盖优先，其次主题 activeColor（默认路径不变）
+  drawBlueCircle(ctx, cx, cy, sx, sy, theme, items[to].activeColor)
+
+  // ---- 2. 地面图标（深色；被蓝圆覆盖/带走的隐藏）
+  for (let i = 0; i < count; i++) {
+    if (hidden[i]) continue
+    const gbase = items[i].iconSize != null ? items[i].iconSize : theme.iconSize
+    const gcol = items[i].color != null ? items[i].color : theme.inactiveColor
+    drawNavIcon(ctx, items[i].icon, slots[i], ICON_CY, navIconNaturalSize(items[i].icon, gbase), gcol, swGround)
+  }
+
+  // ---- 3. 蓝圆里携带的图标（白）：飞行中绕竖轴翻转（旧图标 → 新图标，侧立时成一条细线）
+  let carryIcon = items[to].icon
+  let carryIdx = to
+  let carryScaleX = 1.0
+  if (!rest) {
+    const c = Math.cos(Math.PI * p)
+    if (c >= 0.0) {
+      carryIcon = items[from].icon
+      carryIdx = from
+      carryScaleX = c
+    } else {
+      carryIcon = items[to].icon
+      carryIdx = to
+      carryScaleX = -c
+    }
+    if (carryScaleX < 0.06) carryScaleX = 0.06
+  }
+  ctx.save()
+  ctx.translate(cx, cy + 1.0)
+  ctx.scale(safeScale(carryScaleX, 0.02), 1.0)
+  ctx.translate(-cx, -(cy + 1.0))
+  const cbase = items[carryIdx].iconSize != null ? items[carryIdx].iconSize : theme.iconSize
+  drawNavIcon(ctx, carryIcon, cx, cy + 1.0, navIconNaturalSize(carryIcon, cbase * 1.2), theme.labelActiveColor, swCarry)
+  ctx.restore()
+}

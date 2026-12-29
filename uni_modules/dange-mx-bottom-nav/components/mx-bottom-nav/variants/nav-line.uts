@@ -1,0 +1,544 @@
+/**
+ * 款 03 · 弹线落点（line）
+ *
+ *
+ * 逻辑画布 960×286：
+ * - x 向按原像素宽度等比（卡片 x 81.5..878，居中 479.75）；
+ * - y 整体上移 Y_OFF = 210：卡片 y 239.5..431 → 逻辑 29.5..221（796.5×191.5，r=46）；
+ *   图标未选中 cy 327.5 → 117.5，选中上移 30 → 87.5；红线基线 y 411 → 201；红点静止 cy 399 → 189。
+ *
+ * P1A 主题化：卡片/线/点/图标/标签色、字号字重、图标尺寸、描边、圆角、投影强度取自 frame.theme；
+ * 颜色 LUT 按 ResolvedTheme.key 缓存（默认路径仍为原常量精确值）。
+ * paddingX/paddingY 同时作用于绘制几何（卡片内缩、槽位内缩、iconCy/线/标签下移），默认 0 时逐像素不变。
+ *
+ * 动效（duration 660ms）：
+ * - 0–195ms：红点沿 easeInOutSine 匀速飞行（抬起 −19px），线鼓包跟随，点身后带行进波；
+ * - 落点：红点冲过目标约 40px 再被拉回（指数衰减），同时压扁融入红线；
+ * - +40–220ms：红点回弹上浮一次（幅度约 8px）后落定；线尾约 450ms 衰减余波；
+ * - 图标/标签：旧选中 0–60ms 变回深色（图标落回原位），新选中在落位前约 1 帧变红并上移。
+ */
+
+import { MXNavFrame, MXNavItem, MXNavVariantSpec, ResolvedTheme } from '../nav-types.uts'
+import { clamp01, clamp, lerp, easeInOutSine, easeOutCubic, lerpColor, resolveSlots, paddedSlots, roundRectPath } from '../nav-math.uts'
+import { drawNavIcon, navIconNaturalSize } from '../nav-icons.uts'
+
+const Y_OFF = 210.0
+
+const CARD_X = 81.5
+const CARD_Y = 239.5 - Y_OFF
+const CARD_W = 796.5
+const CARD_H = 191.5
+const CARD_R = 46.0
+const CARD_MID_X = 479.75
+
+const ICON_CY = 327.5 - Y_OFF
+const ICON_CY_SEL = 297.5 - Y_OFF
+const ICON_BASE = 52.0
+const STROKE_BASE = 4.5
+const STROKE_SEL = 5.5
+
+const LABEL_Y = 358.5 - Y_OFF
+const DOT_CY = 399.0 - Y_OFF
+const LINE_Y = 411.0 - Y_OFF
+const LINE_X0 = 107.0
+const LINE_X1 = 853.0
+const BUMP_AMP = 17.5
+const BUMP_WIDTH = 46.0
+const DOT_R = 9.6
+
+// 动效时间轴（ms）
+const T_TRAVEL = 195.0
+const T_SETTLE_END = 230.0
+
+// ---- 默认配色（= 现状硬编码；自定义由 frame.theme 覆盖）
+const COLOR_ICON = '#1f1b1c'
+const COLOR_RED = '#fb412e'
+const COLOR_DOT = '#f64e32'
+const COLOR_LINE_FAR = '#e8cbc5'
+const COLOR_LINE_NEAR = '#e8452f'
+const COLOR_LABEL = '#fb412e'
+
+export const SPEC_LINE: MXNavVariantSpec = {
+  width: 960.0,
+  height: 286.0,
+  slots: [176.5, 328.0, 479.5, 631.0, 782.5],
+  duration: 660.0,
+  hitTop: 24.0,
+  hitBottom: 228.0,
+  glass: false,
+  glassLeft: 0.0,
+  glassTop: 0.0,
+  glassWidth: 0.0,
+  glassHeight: 0.0,
+  glassRadius: 0.0,
+  glassBlur: 0.0,
+  glassColor: '',
+  glassBorder: ''
+}
+
+// ---------------------------------------------------------------- padding 生效的绘制几何
+// 默认 paddingX=paddingY=0 时下列变量恒等于上面的常量，绘制逐像素不变。
+
+let gCardX = CARD_X
+let gCardY = CARD_Y
+let gCardW = CARD_W
+let gCardH = CARD_H
+let gIconCY = ICON_CY
+let gIconCYSel = ICON_CY_SEL
+let gDotCY = DOT_CY
+let gLineY = LINE_Y
+let gLineX0 = LINE_X0
+let gLineX1 = LINE_X1
+let gLabelY = LABEL_Y
+
+function beginLineFrame(theme: ResolvedTheme): void {
+  const px = theme.paddingX > 0 ? theme.paddingX : 0.0
+  const py = theme.paddingY > 0 ? theme.paddingY : 0.0
+  gCardX = CARD_X + px
+  gCardY = CARD_Y + py
+  gCardW = CARD_W - 2.0 * px
+  gCardH = CARD_H - 2.0 * py
+  gIconCY = ICON_CY + py
+  gIconCYSel = ICON_CY_SEL + py
+  gDotCY = DOT_CY + py
+  gLineY = LINE_Y + py
+  gLineX0 = LINE_X0 + px
+  gLineX1 = LINE_X1 - px
+  gLabelY = LABEL_Y + py
+}
+
+// ---------------------------------------------------------------- 颜色查找表（按 theme.key 缓存，避免每帧重建）
+
+/** 红线颜色 LUT：64 档 far → near（默认 #e8cbc5 → #e8452f，与原实现完全一致） */
+const LINE_LUT_SIZE = 64
+const LINE_LUT: string[] = []
+for (let i = 0; i < LINE_LUT_SIZE; i++) {
+  LINE_LUT.push(lerpColor(COLOR_LINE_FAR, COLOR_LINE_NEAR, i / (LINE_LUT_SIZE - 1)))
+}
+let gLineLutKey: string = ''
+let gLineLut: string[] = LINE_LUT
+
+function lineLut(theme: ResolvedTheme): string[] {
+  if (theme.isDefault) return LINE_LUT
+  if (gLineLutKey != theme.key) {
+    const far = lerpColor(theme.indicatorColor, '#ffffff', 0.72)
+    const near = theme.indicatorColor
+    const out: string[] = []
+    for (let i = 0; i < LINE_LUT_SIZE; i++) {
+      out.push(lerpColor(far, near, i / (LINE_LUT_SIZE - 1)))
+    }
+    gLineLut = out
+    gLineLutKey = theme.key
+  }
+  return gLineLut
+}
+
+/** 图标颜色 LUT：16 档 inactive → active（默认 #1f1b1c → #fb412e，与原实现完全一致） */
+const ICON_LUT_SIZE = 16
+const ICON_LUT: string[] = []
+for (let i = 0; i < ICON_LUT_SIZE; i++) {
+  ICON_LUT.push(lerpColor(COLOR_ICON, COLOR_RED, i / (ICON_LUT_SIZE - 1)))
+}
+let gIconLutKey: string = ''
+let gIconLut: string[] = ICON_LUT
+
+function iconLut(theme: ResolvedTheme): string[] {
+  if (theme.isDefault) return ICON_LUT
+  if (gIconLutKey != theme.key) {
+    const out: string[] = []
+    for (let i = 0; i < ICON_LUT_SIZE; i++) {
+      out.push(lerpColor(theme.inactiveColor, theme.activeColor, i / (ICON_LUT_SIZE - 1)))
+    }
+    gIconLut = out
+    gIconLutKey = theme.key
+  }
+  return gIconLut
+}
+
+const lutIndex = (t: number, size: number): number => {
+  const c = clamp(t, 0.0, 1.0)
+  return clamp(Math.round(c * (size - 1)), 0, size - 1)
+}
+
+/** 单项颜色覆盖：返回 [未选中色, 选中色]；item.color / item.activeColor 优先 */
+function itemIconColors(item: MXNavItem, theme: ResolvedTheme): string[] {
+  const inactive = item.color != null ? item.color : (theme.isDefault ? COLOR_ICON : theme.inactiveColor)
+  const active = item.activeColor != null ? item.activeColor : (theme.isDefault ? COLOR_RED : theme.activeColor)
+  return [inactive, active]
+}
+
+/** 图标在选中程度 k 时的颜色：有单项覆盖走连续插值（数量少，代价可忽略），否则查 LUT */
+function iconColorAt(item: MXNavItem, theme: ResolvedTheme, k: number): string {
+  if (item.color != null || item.activeColor != null) {
+    const c = itemIconColors(item, theme)
+    return lerpColor(c[0], c[1], clamp01(k))
+  }
+  return iconLut(theme)[lutIndex(k, ICON_LUT_SIZE)]
+}
+
+// ---------------------------------------------------------------- 字体 / 渐变缓存（按 theme.key）
+
+let gFontCache: string = ''
+let gFontCacheKey: string = ''
+function labelFont(theme: ResolvedTheme): string {
+  if (gFontCacheKey != theme.key || gFontCache.length == 0) {
+    gFontCache = theme.fontWeight + ' ' + ('' + theme.fontSize) + 'px ' + theme.fontFamily
+    gFontCacheKey = theme.key
+  }
+  return gFontCache
+}
+
+/** 卡片竖渐变：默认惰性创建原 3 停靠点；自定义按 key 用 barColorFrom/To 重建 */
+let gCardCache: CanvasGradient | null = null
+let gCardCustomKey: string = ''
+let gCardCustomCache: CanvasGradient | null = null
+
+function cardGradient(ctx: CanvasRenderingContext2D, theme: ResolvedTheme): CanvasGradient {
+  if (theme.isDefault) {
+    if (gCardCache == null) {
+      const g = ctx.createLinearGradient(0.0, CARD_Y, 0.0, CARD_Y + CARD_H)
+      g.addColorStop(0.0, '#ffffff')
+      g.addColorStop(0.5, '#fafafc')
+      g.addColorStop(1.0, '#f8f8f9')
+      gCardCache = g
+    }
+    return gCardCache
+  }
+  if (gCardCustomKey != theme.key || gCardCustomCache == null) {
+    const g = ctx.createLinearGradient(0.0, CARD_Y, 0.0, CARD_Y + CARD_H)
+    g.addColorStop(0.0, theme.barColorFrom)
+    g.addColorStop(0.5, lerpColor(theme.barColorFrom, theme.barColorTo, 0.5))
+    g.addColorStop(1.0, theme.barColorTo)
+    gCardCustomCache = g
+    gCardCustomKey = theme.key
+  }
+  return gCardCustomCache
+}
+
+function scaleRgbaAlpha(s: string, k: number): string {
+  if (k == 1.0) return s
+  const i = s.lastIndexOf(',')
+  const j = s.lastIndexOf(')')
+  if (i < 0 || j < 0 || j <= i) return s
+  const a = parseFloat(s.substring(i + 1, j)) * k
+  return s.substring(0, i + 1) + ('' + a) + ')'
+}
+
+/** 卡片柔和投影：条底正下方深一些，向下拖出约 40px 暖灰长尾（多层低 alpha 叠出；17 层 → 10 层，alpha 补偿） */
+function drawCardShadow(ctx: CanvasRenderingContext2D, theme: ResolvedTheme): void {
+  const k = theme.shadowIntensity
+  if (k <= 0.0) return
+  const s = k == 1.0 ? 'rgba(95,75,65,0.02)' : scaleRgbaAlpha('rgba(95,75,65,0.02)', k)
+  const layers = 6
+  for (let i = 0; i < layers; i++) {
+    const r = 2.0 + 22.0 * i / (layers - 1)
+    const xs = r * 3.2
+    const h = 26.0 + r * 1.2
+    const bottom = gCardY + gCardH + 3.0 + r * 1.15
+    roundRectPath(ctx, CARD_MID_X - 240.0 - xs, bottom - h, 480.0 + 2.0 * xs, h, 16.0 + r * 0.5)
+    ctx.fillStyle = s
+    ctx.fill()
+  }
+  for (let i = 0; i < 4; i++) {
+    const r = 1.0 + 9.0 * i / 3.0
+    const bottom = gCardY + gCardH + 4.0 + r * 0.9
+    roundRectPath(ctx, gCardX + 14.0 - r * 1.5, bottom - 12.0 - r, gCardW - 28.0 + r * 3.0, 12.0 + r, 8.0)
+    ctx.fillStyle = s
+    ctx.fill()
+  }
+}
+
+/** 某一 x 处红线的鼓包抬升量（px）：静止为窄高斯钟形（σ=50、幅 17.5，按 k135 原始帧实测） */
+function lineLift(x: number, dotX: number, flight: number, tb: number, dir: number): number {
+  const dx = x - dotX
+  // 飞行中鼓包变宽（σ 52→80）；落点后鼓包快速衰减并带动基线波动
+  const sigma = BUMP_WIDTH + 30.0 * flight
+  let amp = BUMP_AMP
+  if (flight <= 0.0 && tb > 0.0) {
+    amp = BUMP_AMP * Math.exp(-tb / 110.0)
+  }
+  let lift = amp * Math.exp(-(dx * dx) / (sigma * sigma))
+  if (flight > 0.0) {
+    // 飞行中：点身后带一段行进波（幅度 4px、波长约 150px），随飞行衰减
+    const wave = 4.0 * flight * Math.sin((dx * 2.0 * Math.PI) / 150.0) * Math.exp(-Math.abs(dx) / 180.0)
+    lift += wave
+  } else if (tb > 0.0 && tb < T_SETTLE_END) {
+    // 落定后线尾残余波动：约 450ms 衰减
+    const k = clamp01(tb / T_SETTLE_END)
+    const env = Math.pow(1.0 - k, 1.6)
+    const resid = 4.0 * env * Math.sin((dx * 2.0 * Math.PI) / 150.0 - tb * 0.022) * Math.exp(-(dx * dx) / (2.0 * 150.0 * 150.0))
+    lift += resid
+  }
+  return lift
+}
+
+// ---------------------------------------------------------------- 红线合并描边
+//
+// 原实现每 3px 小段各做一次 beginPath/stroke + 两次 hex 解析，248 段 ≈ 248 次 stroke。
+// 现在：颜色用 64 档 LUT 取色；按「量化颜色 × 量化线宽」分桶，同一桶内所有小段
+//（moveTo/lineTo）合并进一条路径，只 stroke 一次（≤30 桶，运行时自适应选桶精度）。
+// 每段的几何/圆角端点完全不变，仅颜色与线宽按桶取常值（误差 ≤ 半桶量化步长）。
+
+const LINE_STEP = 3.0
+const LINE_SEGS = 249 // Math.round((LINE_X1 - LINE_X0) / LINE_STEP)
+const LINE_MAX_BUCKETS = 30
+// 桶参数候选（颜色桶数 / 线宽步长 px），按视觉精度优先；运行时选第一个使总桶数 ≤ LINE_MAX_BUCKETS
+const LINE_TRY_CB: number[] = [24, 20, 16, 12]
+const LINE_TRY_WS: number[] = [0.5, 0.6, 0.75, 1.0]
+
+// 复用缓冲（模块级，避免每帧分配）
+const lbX0: number[] = []
+const lbY0: number[] = []
+const lbX1: number[] = []
+const lbY1: number[] = []
+const lbT: number[] = [] // 颜色参数 0..1
+const lbW: number[] = [] // 线宽
+const lbNext: number[] = [] // 桶内链表（按段索引）
+const lbHead: number[] = new Array(4 * 1024).fill(-1) // 各候选参数的桶头（偏移区分）
+const lbUsed: number[] = [] // 当前候选出现的桶 key
+const lbSumT: number[] = new Array(4 * 1024).fill(0) // 桶内颜色参数累计
+const lbCnt: number[] = new Array(4 * 1024).fill(0) // 桶内段数
+const lbWVal: number[] = new Array(4 * 1024).fill(0) // 桶代表线宽
+
+/** 画红线：3px 采样折线，颜色查 LUT，按量化颜色+线宽分桶合并 stroke */
+function drawLine(ctx: CanvasRenderingContext2D, dotX: number, flight: number, tb: number, dir: number, theme: ResolvedTheme): void {
+  const n = LINE_SEGS
+  const lineColors = lineLut(theme)
+  // 每帧复位复用缓冲（否则残留键/链表会漏画小段甚至成环卡死）
+  lbUsed.length = 0
+  for (let s = 0; s < n; s++) {
+    lbNext[s] = -1
+  }
+  for (let s = 0; s < n; s++) {
+    const x0 = gLineX0 + (gLineX1 - gLineX0) * s / n
+    const x1 = gLineX0 + (gLineX1 - gLineX0) * (s + 1) / n
+    const y0 = gLineY - lineLift(x0, dotX, flight, tb, dir)
+    const y1 = gLineY - lineLift(x1, dotX, flight, tb, dir)
+    const midX = (x0 + x1) * 0.5
+    const lift = gLineY - (y0 + y1) * 0.5
+    const near = clamp01(lift / BUMP_AMP)
+    const colorT = clamp01((Math.exp(-((midX - dotX) * (midX - dotX)) / (120.0 * 120.0)) - 0.2) / 0.8)
+    lbX0[s] = x0
+    lbY0[s] = y0
+    lbX1[s] = x1
+    lbY1[s] = y1
+    lbT[s] = colorT * 0.55 + near * 0.45
+    lbW[s] = 3.0 + 2.0 * near
+  }
+
+  // 选桶参数：桶数超限就换更粗的量化（保证 stroke 次数 ≤ LINE_MAX_BUCKETS）
+  let cand = 0
+  let mark = 0
+  for (cand = 0; cand < LINE_TRY_CB.length; cand++) {
+    const cb = LINE_TRY_CB[cand]
+    const ws = LINE_TRY_WS[cand]
+    const base = cand * 1024
+    // 清空该候选的桶头区间（key-base < 24*16 = 384）
+    for (let k = 0; k < 384; k++) {
+      lbHead[base + k] = -1
+    }
+    mark = lbUsed.length
+    let count = 0
+    for (let s = 0; s < n; s++) {
+      const ci = clamp(Math.round(lbT[s] * (cb - 1)), 0, cb - 1)
+      const wi = clamp(Math.round((lbW[s] - 3.0) / ws), 0, 15)
+      const key = base + ci * 16 + wi
+      if (lbHead[key] < 0) {
+        lbHead[key] = s
+        lbUsed.push(key)
+        lbSumT[key] = 0.0
+        lbCnt[key] = 0
+        count++
+      }
+    }
+    if (count <= LINE_MAX_BUCKETS) break
+  }
+  const cb = LINE_TRY_CB[cand]
+  const ws = LINE_TRY_WS[cand]
+  const base = cand * 1024
+
+  // 建桶：累计颜色均值、记录代表线宽，并挂桶内链表
+  for (let s = 0; s < n; s++) {
+    const ci = clamp(Math.round(lbT[s] * (cb - 1)), 0, cb - 1)
+    const wi = clamp(Math.round((lbW[s] - 3.0) / ws), 0, 15)
+    const key = base + ci * 16 + wi
+    lbSumT[key] += lbT[s]
+    lbCnt[key] += 1
+    if (lbCnt[key] == 1) {
+      lbWVal[key] = lbW[s]
+    }
+    if (lbHead[key] != s) {
+      lbNext[s] = lbHead[key]
+      lbHead[key] = s
+    }
+  }
+
+  // 每桶一次 beginPath + stroke（桶内各段独立 moveTo/lineTo，圆角端点与原来一致）
+  ctx.lineCap = 'round'
+  ctx.lineJoin = 'round'
+  for (let u = mark; u < lbUsed.length; u++) {
+    const key = lbUsed[u]
+    ctx.strokeStyle = lineColors[lutIndex(lbSumT[key] / lbCnt[key], LINE_LUT_SIZE)]
+    ctx.lineWidth = lbWVal[key]
+    ctx.beginPath()
+    let s = lbHead[key]
+    while (s >= 0) {
+      ctx.moveTo(lbX0[s], lbY0[s])
+      ctx.lineTo(lbX1[s], lbY1[s])
+      s = lbNext[s]
+    }
+    ctx.stroke()
+  }
+
+  // 两端小圆点（默认 #e8c2bd；自定义由 indicatorColor 派生）
+  const endColor = theme.isDefault ? '#e8c2bd' : lerpColor(theme.indicatorColor, '#ffffff', 0.72)
+  ctx.fillStyle = endColor
+  ctx.beginPath()
+  ctx.arc(gLineX0, gLineY, 2.6, 0.0, Math.PI * 2.0, false)
+  ctx.fill()
+  ctx.beginPath()
+  ctx.arc(gLineX1, gLineY, 2.6, 0.0, Math.PI * 2.0, false)
+  ctx.fill()
+}
+
+/** 画红点（支持压扁：sx/sy） */
+function drawDot(ctx: CanvasRenderingContext2D, cx: number, cy: number, sx: number, sy: number, alpha: number, theme: ResolvedTheme): void {
+  if (alpha <= 0.001) return
+  ctx.save()
+  ctx.globalAlpha = alpha
+  ctx.translate(cx, cy)
+  ctx.scale(sx, sy)
+  ctx.beginPath()
+  ctx.arc(0.0, 0.0, DOT_R, 0.0, Math.PI * 2.0, false)
+  ctx.fillStyle = theme.isDefault ? COLOR_DOT : theme.activeColor
+  ctx.fill()
+  ctx.restore()
+}
+
+export function drawLineVariant(ctx: CanvasRenderingContext2D, frame: MXNavFrame): void {
+  const items = frame.items
+  const count = items.length
+  if (count <= 0) return
+
+  const active = clamp(frame.activeIndex, 0, count - 1)
+  const prevRaw = clamp(frame.prevIndex, 0, count - 1)
+  const p = clamp01(frame.progress)
+  const rest = p >= 1.0 || prevRaw == active
+  const from = rest ? active : prevRaw
+  const to = active
+  const theme = frame.theme
+  beginLineFrame(theme)
+  const px = theme.paddingX > 0 ? theme.paddingX : 0.0
+  const slots = paddedSlots(resolveSlots(SPEC_LINE.slots, count), px)
+
+  const D = SPEC_LINE.duration
+  const t = p * D
+
+  const fromX = slots[from]
+  const toX = slots[to]
+  const dir = toX >= fromX ? 1.0 : -1.0
+  const dist = Math.abs(toX - fromX)
+
+  // ---- 红点位置 / 线状态
+  let dotX = toX
+  let dotCy = gDotCY
+  let dotSx = 1.0
+  let dotSy = 1.0
+  let dotAlpha = 1.0
+  let flight = 0.0
+  let tb = 0.0
+  if (!rest) {
+    if (t < T_TRAVEL) {
+      const u = t / T_TRAVEL
+      // 飞行：x 近匀速（easeInOutSine 两端略缓），y 抬起 −19px
+      dotX = lerp(fromX, toX, easeInOutSine(u))
+      dotCy = gDotCY - 19.0 * Math.sin(Math.PI * u)
+      flight = Math.sin(Math.PI * u)
+      // 飞行中轻微沿运动方向拉长
+      dotSx = 1.0 + 0.10 * flight
+      dotSy = 1.0 - 0.06 * flight
+    } else {
+      tb = t - T_TRAVEL
+      // 冲过目标再被拉回（约 40px，快速指数衰减）
+      const over = 40.0 * Math.exp(-tb / 20.0) - 6.0 * Math.exp(-tb / 5.0)
+      dotX = toX + dir * over
+      // 落点压扁：0–22ms 压到最扁（sy 0.25），34ms 前恢复；随后回弹上浮一次
+      const squash = clamp01(1.0 - Math.abs(tb - 15.0) / 20.0)
+      dotSx = 1.0 + 0.62 * squash
+      dotSy = 1.0 - 0.78 * squash
+      dotCy = gDotCY + 2.0 * squash
+      if (tb > 30.0) {
+        // 回弹：幅度 9px、指数衰减、单次起落（周期约 180ms）
+        const rt = tb - 30.0
+        const bounce = 9.0 * Math.exp(-rt / 110.0) * Math.abs(Math.sin(Math.PI * rt / 190.0))
+        dotCy = gDotCY - bounce
+        dotSy = 1.0 + 0.12 * Math.exp(-rt / 90.0) * Math.abs(Math.sin(Math.PI * rt / 190.0))
+      }
+    }
+  }
+
+  // ---- 1. 卡片投影 + 卡片本体
+  drawCardShadow(ctx, theme)
+  const cardR = theme.isDefault ? CARD_R : Math.min(theme.radius, gCardW * 0.5)
+  roundRectPath(ctx, gCardX, gCardY, gCardW, gCardH, cardR)
+  ctx.fillStyle = cardGradient(ctx, theme)
+  ctx.fill()
+  roundRectPath(ctx, gCardX + 0.5, gCardY + 0.5, gCardW - 1.0, gCardH - 1.0, Math.max(0.0, cardR - 0.5))
+  ctx.lineWidth = 1.0
+  ctx.strokeStyle = 'rgba(120,100,90,0.12)'
+  ctx.stroke()
+
+  // ---- 2. 红线（先画线，红点在线之上）
+  drawLine(ctx, dotX, flight, tb, dir, theme)
+
+  // ---- 3. 图标 + 选中标签
+  // 每个图标的「选中程度」k：0=未选中（深色原位），1=选中（红色上移放大）
+  const swBase = theme.iconStrokeWidth
+  const swSel = theme.isDefault ? STROKE_SEL : theme.iconStrokeWidth * (STROKE_SEL / STROKE_BASE)
+  for (let i = 0; i < count; i++) {
+    let k = 1.0
+    if (rest) {
+      k = i == to ? 1.0 : 0.0
+    } else {
+      if (i == from) {
+        k = 1.0 - clamp01(t / 60.0)
+      } else if (i == to) {
+        const start = T_TRAVEL - 20.0
+        k = clamp01((t - start) / 70.0)
+      } else {
+        k = 0.0
+      }
+    }
+    const cx = slots[i]
+    const cy = lerp(gIconCY, gIconCYSel, k)
+    const base = items[i].iconSize != null ? items[i].iconSize : theme.iconSize
+    const size = navIconNaturalSize(items[i].icon, lerp(base, base * 1.15, k))
+    const sw = lerp(swBase, swSel, k)
+    const color = iconColorAt(items[i], theme, k)
+    drawNavIcon(ctx, items[i].icon, cx, cy, size, color, sw)
+
+    // 标签：选中项在图标下方（红色粗体；单项 labelColor 可覆盖）
+    let labelAlpha = 0.0
+    if (rest) {
+      labelAlpha = i == to ? 1.0 : 0.0
+    } else if (i == from) {
+      labelAlpha = 1.0 - clamp01(t / 55.0)
+    } else if (i == to) {
+      labelAlpha = clamp01((t - (T_TRAVEL - 10.0)) / 70.0)
+    }
+    if (labelAlpha > 0.001) {
+      const labelColor = items[i].labelColor != null ? items[i].labelColor : (theme.isDefault ? COLOR_LABEL : theme.labelActiveColor)
+      ctx.save()
+      ctx.globalAlpha = labelAlpha
+      ctx.font = labelFont(theme)
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.fillStyle = labelColor
+      ctx.fillText(items[i].label, cx, gLabelY)
+      ctx.restore()
+    }
+  }
+
+  // ---- 4. 红点（盖在红线与图标上方）
+  drawDot(ctx, dotX, dotCy, dotSx, dotSy, dotAlpha, theme)
+}

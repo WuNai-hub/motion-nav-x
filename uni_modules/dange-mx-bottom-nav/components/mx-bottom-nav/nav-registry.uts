@@ -1,0 +1,233 @@
+/**
+ * mx-bottom-nav 款型注册表（variant → spec / draw / 显示名 / 命中中心）。
+ *
+ * ┌──────────────────────── 后面 9 款如何接入（每款只动这一个文件 + 新建一个 variants 文件） ────────────────────────┐
+ * │ 1) 新建 uni_modules/dange-mx-bottom-nav/components/mx-bottom-nav/variants/nav-xxx.uts，例如 nav-island.uts（款 02 浮岛让位）：               │
+ * │      import { MXNavFrame, MXNavVariantSpec, MXNavItem } from '../nav-types.uts'                              │
+ * │      import { clamp01, lerp, easeInOutSine, withAlpha, roundRectPath } from '../nav-math.uts'                │
+ * │      import { drawNavIcon, navIconNaturalSize } from '../nav-icons.uts'                                      │
+ * │      export const SPEC_ISLAND: MXNavVariantSpec = { width: 960, height: <含突出元素>, slots: [...], ... }     │
+ * │      export function drawIsland(ctx: CanvasRenderingContext2D, frame: MXNavFrame): void { ... }              │
+ * │    · draw 只能用 frame.items / activeIndex / prevIndex / progress / moving 这些字段，确定性可重放；            │
+ * │    · 坐标采用 960 逻辑宽（x 向等比，y 减去该款画布上边缘 Y_OFF；条水平居中于 480）；                    │
+ * │    · 时间 t = clamp01(frame.progress) * 该款 SPEC.duration，缓动/弹簧在 draw 内自己映射；                     │
+ * │    · progress=1 或 prevIndex==activeIndex 时画静止终态；0<=progress<1 时画切换中间帧；                        │
+ * │    · 画布背景保持透明，只画导航本体 + 投影；毛玻璃款（04）把 glass=true 并填 glassLeft/Top/Width/Height/     │
+ * │      Radius/Blur/Color/Border（逻辑 px），主组件会在 canvas 下层放原生 backdrop-filter view。                 │
+ * │ 2) 在本文件顶部 import { SPEC_ISLAND, drawIsland } from './variants/nav-island.uts'
+import { SPEC_LINE, drawLineVariant } from './variants/nav-line.uts'
+import { SPEC_LENS, drawLens } from './variants/nav-lens.uts'
+import { SPEC_FLIP, drawFlip } from './variants/nav-flip.uts'
+import { SPEC_ORBIT, drawOrbit } from './variants/nav-orbit.uts'
+import { SPEC_DRAWER, drawDrawer } from './variants/nav-drawer.uts'
+import { SPEC_SPOT, drawSpot } from './variants/nav-spot.uts'
+import { SPEC_SPLIT, drawSplit } from './variants/nav-split.uts'
+import { SPEC_INK, drawInk } from './variants/nav-ink.uts'                          │
+ * │ 3) 在下面的 getNavSpec / drawNav / getVariantDisplayName / getVariantNo 里各加一行 `variant == 'island'` 分支 │
+ * │    （若该款的槽位会随选中移动，再在 getNavHitCenters 加分行；否则用默认即可）。                               │
+ * │ 4) 已完成款型 id 约定（demo 页与文件名按此）：                                                                 │
+ * │      01 expand · 02 island · 03 line · 04 lens · 05 flip · 06 orbit · 07 drawer · 08 spot · 09 split · 10 ink │
+ * └──────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+ */
+
+import { MXNavFrame, MXNavVariantSpec } from './nav-types.uts'
+import { resolveSlots, roundRectPath } from './nav-math.uts'
+import { SPEC_EXPAND, drawExpand, EXPAND_SHIFT } from './variants/nav-expand.uts'
+import { SPEC_ISLAND, drawIsland } from './variants/nav-island.uts'
+import { SPEC_LINE, drawLineVariant } from './variants/nav-line.uts'
+import { SPEC_LENS, drawLens } from './variants/nav-lens.uts'
+import { SPEC_FLIP, drawFlip } from './variants/nav-flip.uts'
+import { SPEC_ORBIT, drawOrbit } from './variants/nav-orbit.uts'
+import { SPEC_DRAWER, drawDrawer } from './variants/nav-drawer.uts'
+import { SPEC_SPOT, drawSpot } from './variants/nav-spot.uts'
+import { SPEC_SPLIT, drawSplit } from './variants/nav-split.uts'
+import { SPEC_INK, drawInk } from './variants/nav-ink.uts'
+
+/** 未实现款型的占位规格（与 01 同画布尺寸，方便 demo 页统一展示） */
+export const SPEC_PLACEHOLDER: MXNavVariantSpec = {
+  width: 960.0,
+  height: 236.0,
+  slots: [171.5, 294.5, 417.5, 540.5, 663.5],
+  duration: 300.0,
+  hitTop: 20.0,
+  hitBottom: 196.0,
+  glass: false,
+  glassLeft: 0.0,
+  glassTop: 0.0,
+  glassWidth: 0.0,
+  glassHeight: 0.0,
+  glassRadius: 0.0,
+  glassBlur: 0.0,
+  glassColor: '',
+  glassBorder: ''
+}
+
+export function getNavSpec(variant: string): MXNavVariantSpec {
+  if (variant == 'expand') {
+    return SPEC_EXPAND
+  }
+  if (variant == 'island') {
+    return SPEC_ISLAND
+  }
+  if (variant == 'line') {
+    return SPEC_LINE
+  }
+  if (variant == 'lens') {
+    return SPEC_LENS
+  }
+  if (variant == 'flip') {
+    return SPEC_FLIP
+  }
+  if (variant == 'orbit') {
+    return SPEC_ORBIT
+  }
+  if (variant == 'drawer') {
+    return SPEC_DRAWER
+  }
+  if (variant == 'spot') {
+    return SPEC_SPOT
+  }
+  if (variant == 'split') {
+    return SPEC_SPLIT
+  }
+  if (variant == 'ink') {
+    return SPEC_INK
+  }
+  return SPEC_PLACEHOLDER
+}
+
+export function getVariantDisplayName(variant: string): string {
+  if (variant == 'expand') return '伸缩标签'
+  // 后续款型在此加分支（未实现时就先返回中文名，占位绘制会显示它）
+  if (variant == 'island') return '浮岛让位'
+  if (variant == 'line') return '弹线落点'
+  if (variant == 'lens') return '磨砂透镜'
+  if (variant == 'flip') return '翻面选中'
+  if (variant == 'orbit') return '环轨居中'
+  if (variant == 'drawer') return '抽屉书签'
+  if (variant == 'spot') return '聚光追踪'
+  if (variant == 'split') return '双岛开合'
+  if (variant == 'ink') return '墨滴相连'
+  return variant
+}
+
+export function getVariantNo(variant: string): string {
+  if (variant == 'expand') return '01'
+  if (variant == 'island') return '02'
+  if (variant == 'line') return '03'
+  if (variant == 'lens') return '04'
+  if (variant == 'flip') return '05'
+  if (variant == 'orbit') return '06'
+  if (variant == 'drawer') return '07'
+  if (variant == 'spot') return '08'
+  if (variant == 'split') return '09'
+  if (variant == 'ink') return '10'
+  return '--'
+}
+
+function isDarkVariant(variant: string): boolean {
+  return variant == 'island' || variant == 'lens' || variant == 'orbit' || variant == 'spot'
+}
+
+/** 占位绘制：灰色圆角条 + 中文名（未实现款型用，不崩） */
+function drawPlaceholder(ctx: CanvasRenderingContext2D, variant: string, frame: MXNavFrame): void {
+  const dark = isDarkVariant(variant)
+  const barFill = dark ? 'rgba(255,255,255,0.10)' : 'rgba(120,124,140,0.16)'
+  const barStroke = dark ? 'rgba(255,255,255,0.30)' : 'rgba(120,124,140,0.42)'
+  const titleColor = dark ? 'rgba(235,238,248,0.92)' : 'rgba(86,90,106,0.92)'
+  const subColor = dark ? 'rgba(220,224,238,0.62)' : 'rgba(110,114,130,0.78)'
+
+  roundRectPath(ctx, 97.0, 32.0, 766.0, 150.0, 75.0)
+  ctx.fillStyle = barFill
+  ctx.fill()
+  ctx.lineWidth = 1.5
+  ctx.strokeStyle = barStroke
+  ctx.stroke()
+
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.font = '700 40px sans-serif'
+  ctx.fillStyle = titleColor
+  ctx.fillText(getVariantNo(variant) + ' ' + getVariantDisplayName(variant), 480.0, 96.0)
+  ctx.font = '500 24px sans-serif'
+  ctx.fillStyle = subColor
+  ctx.fillText('占位 · 待实现', 480.0, 142.0)
+}
+
+export function drawNav(variant: string, ctx: CanvasRenderingContext2D, frame: MXNavFrame): void {
+  if (variant == 'expand') {
+    drawExpand(ctx, frame)
+    return
+  }
+  if (variant == 'island') {
+    drawIsland(ctx, frame)
+    return
+  }
+  if (variant == 'line') {
+    drawLineVariant(ctx, frame)
+    return
+  }
+  if (variant == 'lens') {
+    drawLens(ctx, frame)
+    return
+  }
+  if (variant == 'flip') {
+    drawFlip(ctx, frame)
+    return
+  }
+  if (variant == 'orbit') {
+    drawOrbit(ctx, frame)
+    return
+  }
+  if (variant == 'drawer') {
+    drawDrawer(ctx, frame)
+    return
+  }
+  if (variant == 'spot') {
+    drawSpot(ctx, frame)
+    return
+  }
+  if (variant == 'split') {
+    drawSplit(ctx, frame)
+    return
+  }
+  if (variant == 'ink') {
+    drawInk(ctx, frame)
+    return
+  }
+  drawPlaceholder(ctx, variant, frame)
+}
+
+/**
+ * 点击命中用的槽位中心 x（逻辑 px）。
+ * 默认 = spec.slots 按 items 数量解析；01 伸缩标签因「选中后右侧槽位整体右移 124」需要覆盖。
+ */
+export function getNavHitCenters(variant: string, spec: MXNavVariantSpec, itemCount: number, selectedIndex: number): number[] {
+  const base = resolveSlots(spec.slots, itemCount)
+  if (variant == 'expand') {
+    const shifted: number[] = []
+    for (let i = 0; i < base.length; i++) {
+      shifted.push(base[i] + (i > selectedIndex ? EXPAND_SHIFT : 0.0))
+    }
+    return shifted
+  }
+  if (variant == 'orbit' && itemCount == 5) {
+    // 06 环轨居中：屏幕 5 个位置固定，图标按环形偏移 p∈[-2,2] 排布（p = wrap(i - selected)），
+    // 所以每个 item i 的命中中心 = 480 + ringX(wrap(i - selected))，按 item 下标顺序返回。
+    const out: number[] = []
+    for (let i = 0; i < itemCount; i++) {
+      let off = i - selectedIndex
+      if (off < 0) off += 5
+      if (off > 2) off -= 5
+      let x = 479.5
+      if (off == -1 || off == 1) {
+        x = 479.5 + off * 161.5
+      } else if (off == -2 || off == 2) {
+        x = 479.5 + off * 305.5
+      }
+      out.push(x)
+    }
+    return out
+  }
+  return base
+}
