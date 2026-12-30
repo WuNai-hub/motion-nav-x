@@ -1,0 +1,59 @@
+# 插件上架交接手册（uni-app 插件市场）
+
+> 用途：当主智能体无法继续操作插件市场后台时，把本文件整份交给接手的智能体（在用户 Edge 内操作）执行上架。
+> 最后更新：2026-12-30
+
+## 一、当前进度
+- **代码/仓库**：已完成并公开在 `https://github.com/WuNai-hub/motion-nav-x`（MIT）。插件主体位于 `uni_modules/dange-mx-bottom-nav/`。
+- **发布材料**：全部就绪于 `/Users/yyds/Documents/workCode2/motion-nav-x/docs/marketplace/`
+  - 发布包：`docs/marketplace/dange-mx-bottom-nav.zip`
+  - 使用说明：`uni_modules/dange-mx-bottom-nav/readme.md`
+  - 文案：`docs/marketplace/listing.md`；关键词 `keywords.txt`；素材 `assets/`（高清截图/GIF/MP4）。
+- **唯一未完成**：在 uni-app 插件市场后台提交发布（提交即公开，插件不能自助下架，需下架只能邮件 service@dcloud.io）。
+- **前置状态**：市场后台已登录；表单可由智能体填写；平台强制「插件包」「插件使用说明」两个文件由**真人/真实文件选择器**上传（自动注入 input 不生效）。
+
+## 二、目标
+在 `https://ext.dcloud.net.cn/publish` 提交并发布插件 `MX Bottom Nav`，随后回填文档。
+
+## 三、发布字段（照抄）
+| 字段 | 值 |
+|---|---|
+| 分类 | 前端组件 › vue 组件 |
+| 插件显示名称 | `MX Bottom Nav` |
+| 插件 ID | `dange-mx-bottom-nav`（若提示重复，改为 `dange-mx-bottom-nav-x` 并在文档同步） |
+| 简介（≤100汉字） | uni-app x（蒸汽模式）专用的 canvas 自绘底部导航：10 款动效、零图片零依赖；支持主题 token/预设/单项覆盖与 renderScale 降档；附完整使用场景演示与插件化发布包。 |
+| 标签（空格分隔，≤5） | `底部导航 tabbar uni-app x canvas 动效` |
+| 价格 | 普通授权版 `0.00`；源码授权版不开启 |
+| 插件版本 | `1.0.0`；HBuilderX/cli 最低兼容 `5.39` |
+| 更新日志 | 新增：10 款 canvas 自绘底部导航（expand/island/line/lens/flip/orbit/drawer/spot/split/ink）；主题系统（theme/preset/items 覆盖）；默认全分辨率高清渲染与 renderScale prop；Showcase/Tabbar 演示页与多尺寸适配；性能优化与问题修复；MIT 开源。 |
+| git 仓库地址 | `https://github.com/WuNai-hub/motion-nav-x` |
+| 插件作者 QQ | `645394230` |
+| 权限/数据/广告 三栏 | 均填「无」（数据栏可写：无（不采集任何数据，无服务器交互）） |
+| 平台 | 勾选 Android + iOS；`支持的uni-app版本`只勾 `uni-app x`，其最低兼容版本填 `5.39` |
+| 旧 uni-app 各端兼容矩阵 | 全部选「不支持」 |
+| 特性 | 蒸汽模式=是；宽屏=是；暗黑模式=是；多语言=否；R8 混淆=否（无该选项可不填） |
+| 系统版本 | Android 最低 5.0 / 最高 16.0；iOS 最低 12 / 最高 26 |
+| 详情页展示预览图 | 勾选；预览截图从 `docs/marketplace/assets/` 选 **5 张**：`cover_hd.jpg`、`shot_01_expand.png`、`shot_03_line.png`、`shot_05_flip.png`、`shot_10_ink.png`（单张 <1MB、≥480×800；**不要传 variants_grid_hd.png / showcase.gif，超过 1MB 会被拒**） |
+
+## 四、必须真人/真实文件选择器上传的两项
+- **\*插件包** → `docs/marketplace/dange-mx-bottom-nav.zip`
+- **\*插件使用说明** → `uni_modules/dange-mx-bottom-nav/readme.md`
+
+## 五、合规红线
+- 简介/更新日志/使用说明中**不得出现 QQ、微信等第三方联系方式**（会被判导流违规）。
+- 视觉风格来源为 @xiaxia-motion《10种底部导航UI》第 37 期（MIT），致谢已在 README/listing 中，保留勿删。
+- 提交前复核：日志/截图不含设备序列号/UDID；仓库无敏感信息。
+
+## 六、发布后与文档更新（必做）
+1. 到 `https://ext.dcloud.net.cn/manage` 确认记录出现；记录插件详情页 URL。
+2. 更新 `docs/plugin-publish-checklist.md`：状态改为「已发布」，写入详情页 URL、发布时间、插件 ID。
+3. 更新 `README.md`「发布形态」段：加上市场链接。
+4. 更新本文件（handover）：标记已完成并附详情页 URL。
+5. 提交并推送（SSH：`git@github.com:WuNai-hub/motion-nav-x.git`，勿用 token）。
+6. 回报用户：详情页 URL、状态（公开/审核中）、可见性。
+
+## 七、验收清单
+- [ ] 「我的插件」出现 `MX Bottom Nav`
+- [ ] 详情页公开可访问，名称/简介/标签/截图/说明正常展示
+- [ ] 引入方式可用（uni_modules：`dange-mx-bottom-nav`）
+- [ ] 文档状态同步（checklist/README/handover）
