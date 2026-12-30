@@ -56,7 +56,12 @@
 
 ---
 
-## 发布就绪核对表（2026-12-28）
+## 已发布（2026-12-30）
+
+- 详情页：https://ext.dcloud.net.cn/plugin?id=32308 （MX Bottom Nav v1.0.0，状态：已上线；预览图 11 张，10 款全覆盖）
+- 管理入口：https://ext.dcloud.net.cn/manage ；插件 ID：dange-mx-bottom-nav
+
+## 发布就绪核对表（2026-12-28，历史）
 
 ### 已就绪
 - [x] **uni_modules 落位**：源码位于 `uni_modules/dange-mx-bottom-nav/components/mx-bottom-nav/`（16 文件），工程级 `components/` 已删除，全仓引用已同步（见上「uni_modules 落位执行记录」）。

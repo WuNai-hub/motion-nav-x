@@ -1,7 +1,8 @@
 # 插件上架交接手册（uni-app 插件市场）
 
 > 用途：当主智能体无法继续操作插件市场后台时，把本文件整份交给接手的智能体（在用户 Edge 内操作）执行上架。
-> 最后更新：2026-12-30
+> 最后更新：2026-12-30（已发布）
+> 结果：已上线 → https://ext.dcloud.net.cn/plugin?id=32308 （v1.0.0，2026-12-30 21:54；预览图 11 张，10 款全覆盖）
 > **状态：已完成（已发布 / 已上线），2026-12-30 21:54:11（GMT+8）**
 > **详情页 URL：https://ext.dcloud.net.cn/plugin?id=32308**（市场记录 ID `32308`，插件 ID `dange-mx-bottom-nav`，未发生重名，无需改 ID）
 
@@ -56,7 +57,7 @@
 
 ## 七、验收清单
 - [x] 「我的插件」出现 `MX Bottom Nav`（状态：已上线，2026-12-30 21:54:11）
-- [x] 详情页公开可访问（https://ext.dcloud.net.cn/plugin?id=32308 ），名称/简介/标签/5 张截图/说明正常展示
+- [x] 详情页公开可访问（https://ext.dcloud.net.cn/plugin?id=32308 ），名称/简介/标签/**11 张截图（10 款全覆盖）**/说明正常展示
 - [x] 引入方式可用（uni_modules：`dange-mx-bottom-nav`；插件包与说明均「上传成功」）
 - [x] 文档状态同步（checklist/README/handover）
 
