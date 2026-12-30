@@ -2,6 +2,8 @@
 
 > 用途：当主智能体无法继续操作插件市场后台时，把本文件整份交给接手的智能体（在用户 Edge 内操作）执行上架。
 > 最后更新：2026-12-30
+> **状态：已完成（已发布 / 已上线），2026-12-30 21:54:11（GMT+8）**
+> **详情页 URL：https://ext.dcloud.net.cn/plugin?id=32308**（市场记录 ID `32308`，插件 ID `dange-mx-bottom-nav`，未发生重名，无需改 ID）
 
 ## 一、当前进度
 - **代码/仓库**：已完成并公开在 `https://github.com/WuNai-hub/motion-nav-x`（MIT）。插件主体位于 `uni_modules/dange-mx-bottom-nav/`。
@@ -9,7 +11,7 @@
   - 发布包：`docs/marketplace/dange-mx-bottom-nav.zip`
   - 使用说明：`uni_modules/dange-mx-bottom-nav/readme.md`
   - 文案：`docs/marketplace/listing.md`；关键词 `keywords.txt`；素材 `assets/`（高清截图/GIF/MP4）。
-- **唯一未完成**：在 uni-app 插件市场后台提交发布（提交即公开，插件不能自助下架，需下架只能邮件 service@dcloud.io）。
+- **已完成**：2026-12-30 21:54:11 在 uni-app 插件市场发布成功，后台状态「已上线」，详情页 https://ext.dcloud.net.cn/plugin?id=32308 ；提交即公开，插件不能自助下架，需下架只能邮件 service@dcloud.io。
 - **前置状态**：市场后台已登录；表单可由智能体填写；平台强制「插件包」「插件使用说明」两个文件由**真人/真实文件选择器**上传（自动注入 input 不生效）。
 
 ## 二、目标
@@ -53,7 +55,9 @@
 6. 回报用户：详情页 URL、状态（公开/审核中）、可见性。
 
 ## 七、验收清单
-- [ ] 「我的插件」出现 `MX Bottom Nav`
-- [ ] 详情页公开可访问，名称/简介/标签/截图/说明正常展示
-- [ ] 引入方式可用（uni_modules：`dange-mx-bottom-nav`）
-- [ ] 文档状态同步（checklist/README/handover）
+- [x] 「我的插件」出现 `MX Bottom Nav`（状态：已上线，2026-12-30 21:54:11）
+- [x] 详情页公开可访问（https://ext.dcloud.net.cn/plugin?id=32308 ），名称/简介/标签/5 张截图/说明正常展示
+- [x] 引入方式可用（uni_modules：`dange-mx-bottom-nav`；插件包与说明均「上传成功」）
+- [x] 文档状态同步（checklist/README/handover）
+
+> 发布复盘：本机缺 macOS「屏幕录制」授权导致桌面控制无法读写原生文件对话框；改为 Edge 浏览器扩展填表 + 用户在真实文件选择器手动选取文件完成上传。预览截图按交接手册只选 5 张（1 封面 + 01/03/05/10 四款），非 10 款全覆盖；如需覆盖全部 10 款，须另行调整手册口径并在后台「修改插件信息」替换截图。

@@ -7,6 +7,23 @@
 
 ---
 
+## 0.0 发布结果（2026-12-30）
+
+| 项 | 值 |
+|---|---|
+| 状态 | **已发布 / 已上线**（公开可访问，无需审核等待） |
+| 插件详情页 URL | https://ext.dcloud.net.cn/plugin?id=32308 |
+| 市场记录 ID | `32308` |
+| 插件 ID | `dange-mx-bottom-nav` |
+| 显示名称 / 版本 | `MX Bottom Nav` / `1.0.0` |
+| 发布时间 | 2026-12-30 21:54:11（GMT+8） |
+| 后台管理页 | https://ext.dcloud.net.cn/manage |
+| 上传文件 | `docs/marketplace/dange-mx-bottom-nav.zip`（96.30 KB）、`uni_modules/dange-mx-bottom-nav/readme.md`（10.35 KB） |
+| 预览截图 | 5 张（按交接手册：`cover_hd.jpg`、`shot_01_expand.png`、`shot_03_line.png`、`shot_05_flip.png`、`shot_10_ink.png`，均 <1MB） |
+| 可见性核验 | 详情页公开打开正常：名称/简介/标签/仓库链接/5 张预览图/使用说明与 @xiaxia-motion 第 37 期 MIT 致谢均正常展示；后台「我的插件」显示「已上线」 |
+
+---
+
 ## 0. 一句话结论
 
 当前仓库是一个**可直接运行的 uni-app x 演示工程**；2026-12-28 已完成发布骨架回填（`plugin-skeleton/`）：`package.json`、插件版 `readme.md`、`changelog.md`、`license.md`、根 `LICENSE` 均已就位；**同日已完成 uni_modules 落位**：`components/mx-bottom-nav/**` 整体迁入 `uni_modules/dange-mx-bottom-nav/components/mx-bottom-nav/`，工程级 `components/` 已删除；**同日完成双端运行时复验（PASS）**，`docs/marketplace/` 详情页素材与文案亦已交付。剩余工作集中在：官方核对插件 ID 唯一性、真实仓库地址、联系方式、发布界面 `dcloudext.type` 核对与真机兼容矩阵复核。
