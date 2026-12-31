@@ -6,6 +6,10 @@
     <view class="mx-bottom-nav__scaler" :style="scalerStyle">
       <canvas :id="canvasId" class="mx-bottom-nav__canvas" :style="canvasStyle" @click="onCanvasClick"></canvas>
     </view>
+    <!-- #ifdef MP-ALIPAY -->
+    <!-- 支付宝 canvas 的 tap 事件 detail 为 undefined，会让运行时事件归一化报错；用上层透明 view 接管点击 -->
+    <view class="mx-bottom-nav__tapper" @click="onCanvasClick"></view>
+    <!-- #endif -->
   </view>
 </template>
 
@@ -482,6 +486,19 @@
           })
         }
       })
+      // #ifdef MP-ALIPAY
+      // 支付宝 navigateTo 进入新页面时，转场动画期间对 canvas 的绘制会被丢弃
+      // （实测：首页正常；进入 tabbar 页首帧空白，点击触发重绘后才出现）。
+      // 转场结束后按几档延时补绘兜底；重绘内容相同，不影响后续动画与交互。
+      const mpLateDelays: number[] = [250, 700, 1200]
+      for (let li = 0; li < mpLateDelays.length; li++) {
+        const mpDelay = mpLateDelays[li]
+        setTimeout(() => {
+          if (disposed || !inited) return
+          if (setupBacking()) render()
+        }, mpDelay)
+      }
+      // #endif
     })
   }
   // #endif
@@ -977,6 +994,16 @@
     position: relative;
     width: 100%;
   }
+
+  /* #ifdef MP-ALIPAY */
+  .mx-bottom-nav__tapper {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+  }
+  /* #endif */
 
   .mx-bottom-nav__canvas {
     width: 100%;

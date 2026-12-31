@@ -9,7 +9,8 @@
 - `locale` prop 与内置多语言默认项（`zh-Hans` / `zh-Hant` / `en` / `ja` / `ko`）：未传 `items` 时按 `locale` 切换默认标签，自定义 `items` 仍优先；`items` 未传改为内部解析默认值（不再要求父级传数组）。
 - uni-app x Web（Chromium / Safari）适配验证通过，`package.json` 平台兼容标记 `web.safari/chrome = √`。
 - 适配微信小程序（mp-weixin）并运行验证通过：`package.json` 平台兼容标记 `mp.weixin = √`；新增小程序端 canvas 获取/异步 rect 缓存/帧驱动适配与跨平台页面参数读取工具。
-- 小程序 rAF 加固：canvas rAF 不可用时自动回退 setTimeout，并保护缺失时间戳（为支付宝小程序适配做准备）；支付宝 `mp-alipay` 编译通过，运行验证待工具环境。
+- 小程序 rAF 加固：canvas rAF 不可用时自动回退 setTimeout，并保护缺失时间戳。
+- 适配支付宝小程序（mp-alipay）并运行验证通过：`package.json` 平台兼容标记 `mp.alipay = √`；`navigateTo` 进入新页面时转场期间的首帧绘制会被丢弃，增加转场后延时补绘兜底；支付宝 canvas `tap` 事件缺少 `detail` 导致运行时归一化报错，改为 `MP-ALIPAY` 下底层透明 view 接管点击。
 
 ## [1.0.1] - 2026-12-31
 

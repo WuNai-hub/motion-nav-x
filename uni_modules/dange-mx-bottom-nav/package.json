@@ -63,7 +63,8 @@
             "harmony": "x"
           },
           "mp": {
-            "weixin": "√"
+            "weixin": "√",
+            "alipay": "√"
           }
         }
       }
