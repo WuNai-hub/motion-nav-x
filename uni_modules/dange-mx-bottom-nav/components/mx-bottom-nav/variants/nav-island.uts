@@ -283,10 +283,10 @@ function selIconColor(item: MXNavItem, theme: ResolvedTheme): string {
   return lerpColor(theme.activeColor, '#003a2e', 0.72)
 }
 
-/** 标签色：单项覆盖 item.labelColor 优先，其次主题 labelColor */
+/** 选中标签色：单项覆盖 item.labelColor 优先，其次主题 labelActiveColor */
 function labelColorOf(item: MXNavItem, theme: ResolvedTheme): string {
   if (item.labelColor != null) return item.labelColor
-  return theme.isDefault ? COLOR_LABEL : theme.labelColor
+  return theme.isDefault ? COLOR_LABEL : theme.labelActiveColor
 }
 
 /** 标签字体串（按主题签名缓存，避免每帧拼接） */

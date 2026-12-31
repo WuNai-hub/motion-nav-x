@@ -9,6 +9,7 @@
 - 06 环轨居中（orbit）真机点击失效：命中边界判断在槽位序列非升序时恒为越界，且 `|偏移|=2` 的命中中心计算错误；已修正并通过 Android 真机回归。
 - `navigateTo` 进入整页宽底栏页面（如 showcase/scene）时首帧导航按估算宽度放大并右侧裁切：初始化布局稳定后补设 backing 并重绘一帧。
 - 运行期切换 `renderScale` 后缩放错乱（旧 transform 未更新）：延迟补一次样式并重建 backing / 重绘。
+- 自定义扩展：drawer 单项 `color/activeColor` 在默认主题下被默认色板短路、island 选中标签未取 `labelActiveColor`、`paddingX` 下点击命中中心未同步内缩，均已修复。
 
 ## [1.0.0] - 2026-12-28
 

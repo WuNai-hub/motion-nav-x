@@ -558,9 +558,9 @@
     const padX = resolvedTheme.paddingX
     if (ly < spec.hitTop + padY || ly > spec.hitBottom - padY) return
 
-    const centers = getNavHitCenters(props.variant, spec, items.length, shownIndex)
+    const centers = getNavHitCenters(props.variant, spec, items.length, shownIndex, padX)
     if (centers.length <= 0) return
-    // 只在槽位覆盖范围内响应（首尾槽外侧各半格；paddingX 同步内缩）
+    // 只在槽位覆盖范围内响应（首尾槽外侧各半格；paddingX 已反映在 centers 内缩里）
     // 注意：centers 按 item 下标返回，06 环轨居中会随选中重排、序列非升序，必须取最小/最大边界
     let minCenter = centers[0]
     let maxCenter = centers[0]
@@ -572,7 +572,6 @@
     if (centers.length > 1) {
       halfGap = (maxCenter - minCenter) / (2.0 * (centers.length - 1))
     }
-    halfGap = halfGap - padX
     if (halfGap < 0.0) halfGap = 0.0
     if (lx < minCenter - halfGap || lx > maxCenter + halfGap) return
 

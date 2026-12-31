@@ -539,6 +539,35 @@ iOS 部分 **PASS**：13 个文件 0 诊断、DEBUG 开关复位、10 款静止�
 - **长跑压力**：island 连续 200 次真实点击（约 20s/100 次）并静置 25s：TOTAL PSS 192.9MB → 205.7MB → 213.5MB → 静置后 205.9MB，Java Heap 稳定（~22MB），日志 0 错误；表现为分配缓存波动，未见持续增长。
 - **未覆盖（如实说明）**：分屏 / 小窗、横屏旋转（调试基座竖屏锁定）、真机改显示大小/密度（已有 AVD 适配矩阵覆盖）、锁屏解锁（设备有锁屏密码），未在本轮操作。
 
+## Android 真机自定义扩展排查（2026-12-31）
+
+- **主题 18 token**：`activeColor / inactiveColor / barColor / barColorFrom / barColorTo / labelColor / labelActiveColor / fontSize / fontWeight / fontFamily / iconSize / iconStrokeWidth / indicatorColor / radius / paddingX / paddingY / heightScale / shadowIntensity` 在 island 组合注入与 line 渐变主题下均渲染生效；`barColor` 单色派生渐变正常；`preset=dark|brand` 生效，且 `theme` 覆盖 `preset`（line + dark + activeColor 红验证）；`heightScale=0.7` 视觉缩小后按视觉位置点击 发现 / 我的 / 首页 全部命中。
+- **items 单项覆盖**：按 3.2 矩阵逐款验证（expand / island / line / lens / flip / orbit / drawer / spot 截图；3 项中间槽点击命中）。发现并修复 2 处问题（见下）。
+- **边界**：`items=[]` 不绘制不崩溃；1 / 2 / 8 项正常渲染不崩溃（1 项落在首槽不居中）；未知 icon id 回退为 home 兜底；`items` 自定义 key 外部 v-model 正常。
+- **运行时更新**：探针页「换主题」「换items」热切换生效且无报错；`theme` 整体替换对象可用。
+- 证据：本地临时采集目录（探针截图与日志，不入库）。
+
+## PERF-CUSTOM-DRAWER-ITEM-01（drawer 单项 color/activeColor 在默认主题下不生效）
+
+- 现象：drawer 传 `items[].color / activeColor` 但未传 `theme/preset` 时，卡片仍用默认 5 色板（选中卡不变橙、未选卡不变深）。
+- 根因：`drawCard` 用 `theme.isDefault` 直接短路到默认色板，未判断单项覆盖。
+- 修复：`hasItemCardColor = item.color != null || item.activeColor != null`，默认主题下也走自定义卡色派生。
+- 回归：真机 drawer 选中首页卡变 `#ff3300`、发现未选卡变 `#222222`，其余卡片与标签/图标正常。
+
+## PERF-CUSTOM-ISLAND-LABEL-01（island 选中标签忽略 labelActiveColor）
+
+- 现象：主题同时设 `labelColor` 黄与 `labelActiveColor` 品红时，island 选中标签显示黄色。
+- 根因：`nav-island.uts` 的 `labelColorOf` 取 `theme.labelColor`，未按约定取选中标签色 `labelActiveColor`。
+- 修复：回退改用 `theme.labelActiveColor`（默认值与原 `COLOR_LABEL` 相同，零回归）。
+- 回归：真机 island 主题组合下选中标签为品红；单项 `labelColor` 覆盖优先级不变。
+
+## PERF-CUSTOM-PADX-HIT-01（paddingX 下点击中心未同步内缩）
+
+- 现象：主题 `paddingX` 较大时，绘制槽位按 `paddedSlots` 内缩，但命中中心仍用原始槽位；点视觉上的最左/最右图标会选中相邻项（island paddingX=120 时点视觉「我的」命中「收藏」）。
+- 根因：`getNavHitCenters` 未接收 `paddingX`，host 只在范围判断外圈减去 `padX`。
+- 修复：`getNavHitCenters` 增加 `padX` 参数，对绘制使用 `paddedSlots` 的款型（02/03/04/05/07/08/10）同步内缩命中中心；去掉重复的 `halfGap - padX` 收紧。
+- 回归：真机 island `paddingX=120` 点视觉「我的」→ 命中 `person`、点视觉「首页」→ 命中 `home`。
+
 ## PERF-AND-ORBIT-HIT-01（06 环轨居中点击失效）
 
 - 现象：真机点击 06 orbit 任意槽位均无选中变化。

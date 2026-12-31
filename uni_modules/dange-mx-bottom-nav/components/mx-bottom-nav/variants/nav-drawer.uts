@@ -433,18 +433,20 @@ function drawCard(ctx: CanvasRenderingContext2D, index: number, cx: number, e: n
   }
 
   // 卡体（非选中卡用纯色 + 顶部亮带；选中/过渡中的卡用渐变）
+  // 主题为默认但单项给了 color/activeColor 时也要走自定义卡色，不能被默认色板短路
+  const hasItemCardColor = item.color != null || item.activeColor != null
   if (e > 0.01) {
     // 渐变定义在局部坐标并缓存，translate(0,top) 后与原 (0,top)→(0,top+245) 完全等价
     ctx.save()
     ctx.translate(0.0, top)
     roundRectPath(ctx, x0, 0.0, w, bottom - top, r)
     const cb = cardBaseColor(e, item, theme)
-    ctx.fillStyle = theme.isDefault ? cardMainGradient(ctx, index) : cardMainGradientCustom(ctx, cb)
+    ctx.fillStyle = (theme.isDefault && !hasItemCardColor) ? cardMainGradient(ctx, index) : cardMainGradientCustom(ctx, cb)
     ctx.fill()
     ctx.restore()
   } else {
     roundRectPath(ctx, x0, top, w, bottom - top, r)
-    ctx.fillStyle = theme.isDefault ? cardBottomColor(index) : lerpColor(cardBaseColor(e, item, theme), '#000000', 0.12)
+    ctx.fillStyle = (theme.isDefault && !hasItemCardColor) ? cardBottomColor(index) : lerpColor(cardBaseColor(e, item, theme), '#000000', 0.12)
     ctx.fill()
     // 顶部柔光带
     roundRectPath(ctx, x0 + 3.0, top + 2.0, w - 6.0, 26.0, 10.0)

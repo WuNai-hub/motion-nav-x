@@ -31,7 +31,7 @@ import { SPEC_INK, drawInk } from './variants/nav-ink.uts'                      
  */
 
 import { MXNavFrame, MXNavVariantSpec } from './nav-types.uts'
-import { resolveSlots, roundRectPath } from './nav-math.uts'
+import { resolveSlots, paddedSlots, roundRectPath } from './nav-math.uts'
 import { SPEC_EXPAND, drawExpand, EXPAND_SHIFT } from './variants/nav-expand.uts'
 import { SPEC_ISLAND, drawIsland } from './variants/nav-island.uts'
 import { SPEC_LINE, drawLineVariant } from './variants/nav-line.uts'
@@ -201,9 +201,10 @@ export function drawNav(variant: string, ctx: CanvasRenderingContext2D, frame: M
 /**
  * 点击命中用的槽位中心 x（逻辑 px）。
  * 默认 = spec.slots 按 items 数量解析；01 伸缩标签因「选中后右侧槽位整体右移 124」需要覆盖。
+ * padX：与绘制一致的 paddingX 内缩（01/06/09 绘制未内缩槽位，不应用）。
  */
-export function getNavHitCenters(variant: string, spec: MXNavVariantSpec, itemCount: number, selectedIndex: number): number[] {
-  const base = resolveSlots(spec.slots, itemCount)
+export function getNavHitCenters(variant: string, spec: MXNavVariantSpec, itemCount: number, selectedIndex: number, padX: number = 0.0): number[] {
+  let base = resolveSlots(spec.slots, itemCount)
   if (variant == 'expand') {
     const shifted: number[] = []
     for (let i = 0; i < base.length; i++) {
@@ -230,6 +231,9 @@ export function getNavHitCenters(variant: string, spec: MXNavVariantSpec, itemCo
       out.push(x)
     }
     return out
+  }
+  if (variant != 'split') {
+    base = paddedSlots(base, padX)
   }
   return base
 }
