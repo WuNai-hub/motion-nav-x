@@ -10,8 +10,8 @@
 | iOS App（蒸汽模式） | ✅ | 模拟器 10 款通过；真机本轮暂缓 | 已支持（真机待补） |
 | **Web（uni-app x Web · VDOM）** | ✅ HBuilderX 5.39 编译通过 | **Chromium（Edge / agent-browser）**：10 款静止态 + 10 款真实鼠标点击（发现/我的）+ 10 款 **showcase 场景页真实使用**（底栏覆盖真实内容面板，点槽位切换「当前：发现/我的」）+ 动画、theme/preset/items 组合、`heightScale`/`paddingX`、viewport 390↔900 重排、tabbar 5 槽、showcase 列表→场景 navigateTo 全通过，0 console error；**Safari**：island 渲染与真实点击通过 | **已支持**（`package.json` web.safari/chrome 已标 `√`） |
 | **微信小程序（mp-weixin）** | ✅ 编译通过 | **运行验证通过（微信开发者工具 2.02 / 基础库 3.18.1，390×844）**：10 款静止态 + 10 款单页真实坐标点击（发现/我的）全部通过；**10 款 showcase 场景页真实使用**（真实标题/内容面板 + 底部导航，点槽位内容面板切换、状态行「当前：发现 / 我的」、底栏选中态同步）全部通过；场景页 CTA→详情页（底栏隐藏）→返回恢复已验；tabbar 页渲染通过；`locale=en` 通过；console 0 error | **已支持**（`package.json` mp.weixin 已标 `√`） |
-| 支付宝小程序（mp-alipay） | ✅ 编译通过 | 未运行验证（本机无支付宝开发者工具）；组件适配分支同样覆盖 `MP-ALIPAY`（tap 坐标由运行时归一化），待工具验证 | 进行中 |
-| 鸿蒙（app-harmony） | 未验证（本机无 DevEco/鸿蒙设备） | 未验证 | 待环境 |
+| 支付宝小程序（mp-alipay） | ✅ 最新代码编译通过（5 页 + 组件） | **运行验证阻塞**：本机未安装支付宝小程序开发者工具（仅密钥工具）；已核对 mp-alipay 运行时源码（`uni.createCanvasContextAsync` 使用 `my.createSelectorQuery`、`getBoundingClientRectAsync`、tap 坐标由 `detail.clientX/Y` 归一化、`CanvasContext` 包装 rAF），并加固 rAF try/catch 兜底与时间戳保护 | 进行中（待工具） |
+| 鸿蒙（app-harmony） | **阻塞**：HBuilderX 已安装「鸿蒙真机运行」插件，`cli launch app-harmony` 提示「未检测到鸿蒙工具链，请设置 DevEco Studio 路径」；本机无 DevEco / hvigorw / ohpm / hdc | 未验证 | 待环境 |
 | 经典 uni-app（Vue2/3） | 不适用（`.uvue`/UTS 为 uni-app x 专属） | — | 需单独 JS 移植版，待确认范围 |
 | 多语言 | — | 新增 `locale` prop + `getLocaleNavItems()`，内置 `zh-Hans / zh-Hant / en / ja / ko` 默认标签；Web（4 语言切换 + 点击 + 自定义 items 优先）与 Android 真机（en/默认）验证通过 | **已支持** |
 
@@ -39,8 +39,24 @@
 - 微信小程序：10 款场景页真实点击 → 内容面板、状态行与底栏选中态同步正确；CTA 进入 detail 后底栏不可见，返回后场景页与底栏恢复。
 - 后续平台（支付宝小程序 / 鸿蒙）的验收同样以 tabbar 演示页与 showcase 场景页为准，不以单款 view 展台替代。
 
+## 支付宝 / 鸿蒙适配进展与待办（2026-12-31）
+
+### 支付宝小程序（已准备，缺工具）
+- 最新代码 `cli launch mp-alipay --compile true` 编译通过；检查构建产物 `common/vendor.js` 确认：
+  - `createCanvasContextAsync` 用 `my.createSelectorQuery` + `fields({node:true,size:true})`，组件分支传入 `component` 时 `query.in` 为空实现（页面级查询）；
+  - UniElement 提供 `getBoundingClientRectAsync`；tap 事件由运行时 `normalizeAlipayTapEventPosition` 把 `detail.clientX/Y` 写入 `clientX/clientY`；
+  - `CanvasContext` 包装对象有 `requestAnimationFrame/cancelAnimationFrame`，但底层 canvas 节点是否实现需工具环境确认。
+- 已加固：`requestFrame` 对 canvas rAF 做 try/catch，失败自动切 `setTimeout(16ms)` 兜底；`cancelFrame` 对应处理；`onFrame` 对缺失/非法时间戳回退 `Date.now()`，避免动画进度 NaN。
+- **待做**：安装支付宝小程序开发者工具 → 用测试 AppID 导入 `unpackage/dist/dev/mp-alipay` → 按微信同口径验证 10 款静止态 / 场景页真实点击 / tabbar / locale / 自定义 theme/items / renderScale；通过后再把 `package.json` 的 `mp.alipay` 标 `√`。
+- 提示：如支付宝 IDE 不支持组件内 select，需要把 canvas id 查询/rect 测量改为页面级 id 约定（当前 canvas id 已带组件 uid，理论唯一）。
+
+### 鸿蒙（工具链阻塞）
+- HBuilderX 5.39 已安装 `launcher-harmony`（鸿蒙真机运行）插件，但本机无 DevEco Studio（也无 hvigorw / ohpm / hdc），`cli launch app-harmony` 在工具链检测阶段即停止，无法编译/运行。
+- 待环境就绪：安装 DevEco Studio → HBuilderX「偏好设置→运行配置」设置鸿蒙开发者工具路径 → 创建/连接 HarmonyOS 模拟器或真机 → `cli launch app-harmony --project <工程> --deviceId <设备>` 验证（重点：canvas 2D `getContext`、`getBoundingClientRect/offsetWidth`、rAF、`setTransform`、`onResize`、lens 原生模糊回退、场景页/tabbar 真实场景与 10 款点击）。
+- 代码层面：Harmony 走 App（非 MP）分支，与 Android/iOS 共用 UTS/Canvas API；暂未发现需平台特判的编译期问题，但未实际编译，不能视为已支持。
+
 ## 下一步
 
-1. 支付宝小程序：用支付宝开发者工具做与微信相同的 10 款点击回归（组件分支已覆盖 `MP-ALIPAY`）。
-2. 鸿蒙：有 DevEco 工具链/设备后编译验证。
+1. 支付宝小程序：安装开发者工具后按上面清单做 10 款真实场景回归（组件分支已覆盖 `MP-ALIPAY` 并加固 rAF 兜底）。
+2. 鸿蒙：安装 DevEco Studio 并配置路径/设备后编译验证。
 3. 多语言（已落地基础能力）：`locale` prop + 示例页 `?locale=` / `?lang=` 调试入口；可按需补充更多语言。

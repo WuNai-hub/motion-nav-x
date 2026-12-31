@@ -5,6 +5,7 @@
 - 新增 `locale` prop 与内置多语言默认项（zh-Hans / zh-Hant / en / ja / ko）；传自定义 `items` 时仍以 `items` 为准
 - 适配 uni-app x Web（Chromium / Safari）并通过验证
 - 适配微信小程序（mp-weixin）并通过运行验证（canvas 2D 上下文、异步 rect 缓存、CanvasContext 帧驱动）
+- 小程序帧驱动加固：rAF 异常自动回退 setTimeout，缺失时间戳时使用 Date.now()（支付宝小程序编译通过，运行验证待工具）
 
 ## 1.0.1（2026-12-31）
 

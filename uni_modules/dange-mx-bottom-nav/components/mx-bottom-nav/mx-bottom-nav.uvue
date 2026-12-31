@@ -139,6 +139,7 @@
   let mpRootWidth = 0.0
   let mpRootHeight = 0.0
   let mpCanvasCtx: CanvasContext | null = null
+  let mpFrameMode = 0 // 0 未定 / 1 canvas rAF / 2 setTimeout 兜底
   // #endif
 
   // ---------------------------------------------------------------- 样式
@@ -579,9 +580,15 @@
   const requestFrame = (cb: (ts: number) => void): number => {
     // #ifdef MP-WEIXIN || MP-ALIPAY
     const mc = mpCanvasCtx
-    if (mc != null) {
-      const anyCtx = mc as any
-      return anyCtx.requestAnimationFrame(cb) as number
+    if (mc != null && mpFrameMode != 2) {
+      try {
+        const anyCtx = mc as any
+        const id = anyCtx.requestAnimationFrame(cb) as number
+        mpFrameMode = 1
+        return id
+      } catch (e) {
+        mpFrameMode = 2
+      }
     }
     return setTimeout(() => { cb(Date.now()) }, 16) as number
     // #endif
@@ -593,10 +600,13 @@
   const cancelFrame = (id: number): void => {
     // #ifdef MP-WEIXIN || MP-ALIPAY
     const mc = mpCanvasCtx
-    if (mc != null) {
-      const anyCtx = mc as any
-      anyCtx.cancelAnimationFrame(id)
-      return
+    if (mpFrameMode != 2 && mc != null) {
+      try {
+        const anyCtx = mc as any
+        anyCtx.cancelAnimationFrame(id)
+        return
+      } catch (e) {
+      }
     }
     clearTimeout(id)
     // #endif
@@ -615,19 +625,21 @@
   onFrame = (ts: number) => {
     rafId = 0
     if (!moving || disposed) return
-    lastTs = ts
+    // 个别小程序 Canvas rAF 回调不传时间戳：回退 Date.now()，避免 NaN 卡死动画
+    const now = (ts > 0 && ts < 100000000000000) ? ts : Date.now()
+    lastTs = now
     if (animStart < 0) {
-      animStart = ts
+      animStart = now
       if (DEBUG_PERF) {
-        console.log('[mx-bottom-nav] anim-begin ' + canvasId + ' variant=' + props.variant + ' t=' + ts.toFixed(0))
+        console.log('[mx-bottom-nav] anim-begin ' + canvasId + ' variant=' + props.variant + ' t=' + now.toFixed(0))
       }
     }
     const dur = spec.duration > 0 ? spec.duration : 300
-    const p = clamp01((ts - animStart) / dur)
+    const p = clamp01((now - animStart) / dur)
     progress = p
     if (DEBUG_PERF) {
       perfFrames++
-      if (ts - animStart > dur) perfSpan = ts - animStart
+      if (now - animStart > dur) perfSpan = now - animStart
     }
     if (p >= 1.0) {
       // 到达终态：收尾画一帧后停 rAF（静止不再重绘）
@@ -636,7 +648,7 @@
       moving = false
       render()
       if (DEBUG_PERF) {
-        console.log('[mx-bottom-nav] anim ' + perfFrames + 'f ' + perfSpan.toFixed(1) + 'ms avg=' + (perfSpan / perfFrames).toFixed(1) + 'ms dest=' + shownIndex + ' css=' + cssW.toFixed(1) + 'x' + cssH.toFixed(1) + ' draw=' + drawW.toFixed(1) + 'x' + drawH.toFixed(1) + ' backing=' + Math.round(drawW * drawDpr) + 'x' + Math.round(drawH * drawDpr) + ' t0=' + animStart.toFixed(0) + ' t1=' + ts.toFixed(0) + ' paused=' + pausedElapsed.toFixed(0))
+        console.log('[mx-bottom-nav] anim ' + perfFrames + 'f ' + perfSpan.toFixed(1) + 'ms avg=' + (perfSpan / perfFrames).toFixed(1) + 'ms dest=' + shownIndex + ' css=' + cssW.toFixed(1) + 'x' + cssH.toFixed(1) + ' draw=' + drawW.toFixed(1) + 'x' + drawH.toFixed(1) + ' backing=' + Math.round(drawW * drawDpr) + 'x' + Math.round(drawH * drawDpr) + ' t0=' + animStart.toFixed(0) + ' t1=' + now.toFixed(0) + ' paused=' + pausedElapsed.toFixed(0))
         perfFrames = 0
         perfSpan = 0
       }
