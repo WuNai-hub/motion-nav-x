@@ -3,7 +3,7 @@
 10 款底部导航组件，全部用 uni-app x 的 `<canvas>` 2D 上下文自绘（圆角路径、贝塞尔、径向/线性渐变、evenodd 镂空、`destination-out`、中文 `fillText`、矩阵变换），不依赖图片 / SVG / CSS 滤镜 / 关键帧。
 
 - 工程类型：uni-app x，Vue 3，**蒸汽模式**（`manifest.json` → `uni-app-x.vapor = true`）
-- 验证环境：HBuilderX 5.39，iPhone 16 Pro 模拟器（iOS 18.6），10 款逐款静态对照 + 切换动画录屏截帧 + 点击命中断言（见 `docs/preview/`）
+- 验证环境：HBuilderX 5.39，iPhone 16 Pro 模拟器（iOS 18.6）、Android 真机（REP-AN00）、uni-app x Web（Chrome / Safari）、微信开发者工具、支付宝小程序开发者工具；10 款逐款静态对照 + 真实点击 + 场景页 / tabbar 实际使用（见 `docs/preview/`、`docs/platform-adaptation.md`）
 - 独立工程：不依赖、不改动其它在研项目
 
 **发布形态**：`uni_modules/dange-mx-bottom-nav`（插件 ID：`dange-mx-bottom-nav`，MIT / 免费），2026-12-28 已把组件源码落位到真实 `uni_modules/`，工程级 `components/` 已删除。**已于 2026-12-30 21:54:11 在 DCloud uni-app 插件市场正式发布，并于 2026-12-31 更新发布 v1.0.1（状态：已上线）**，详情页：https://ext.dcloud.net.cn/plugin?id=32308 。详情页文案与素材见 `docs/marketplace/`（含 `listing.md` / `keywords.txt` / `assets/`），发布清单见 `docs/plugin-publish-checklist.md`。
@@ -287,7 +287,7 @@ source /tmp/mx-nav-perf/lib.sh; set_debug true; trap 'set_debug false' EXIT
 - **05 翻面** 用 canvas `scaleY` 压缩模拟 rotateX 180°，没有真实三维透视；实现了「压扁成横条再展开换面」的动效。
 - **04 的模糊** 在 iOS 由原生 `backdrop-filter` 层实现（Android 无真模糊，用 canvas 半透明玻璃底），展台背景的斜向光带用两个旋转半透明 view 模拟（视频原背景是更复杂的渐变光带）；透镜高光/厚度用径向+线性渐变叠层模拟。
 - **03 线尾残波、08 光锥弥散晕、10 墨滴颈部** 为近似模型：10 的颈部由沿连线重叠的圆链拼出（平滑收腰，但非 SDF/metaball 融合）；达到预期观感。
-- **性能**：见上方「性能实测」表——模拟器口径二轮终态 iOS 15.9–30.2ms/帧（均值 22.7）、Android 19.3–25.5ms/帧（均值 21.8，≤20ms 目标 blocked，软件渲染所致）；**Android 真机**（REP-AN00）动画帧间隔 15.8–16.6ms 全部跟住 60Hz vsync、janky 2.13%（高清默认 RES_SCALE=1.0）。冷启动首次动画有 1–3s 预热停顿。**Web**（Chromium/Safari）与**微信小程序**已适配验证（10 款静止态 + 真实点击 + 主题/多语言 + 重排）；HarmonyOS / iOS 真机未验证，支付宝小程序编译通过待运行验证（详见 `docs/platform-adaptation.md`）。
+- **性能**：见上方「性能实测」表——模拟器口径二轮终态 iOS 15.9–30.2ms/帧（均值 22.7）、Android 19.3–25.5ms/帧（均值 21.8，≤20ms 目标 blocked，软件渲染所致）；**Android 真机**（REP-AN00）动画帧间隔 15.8–16.6ms 全部跟住 60Hz vsync、janky 2.13%（高清默认 RES_SCALE=1.0）。冷启动首次动画有 1–3s 预热停顿。**Web**（Chromium/Safari）、**微信小程序**、**支付宝小程序**已适配验证（10 款静止态 + 真实点击 + 场景页 / tabbar + 主题 / 多语言/重排）；**HarmonyOS** 与 iOS 真机未验证（详见 `docs/platform-adaptation.md`）。
 - **Canvas 自绘**：文字与图标无读屏语义；默认主题 = 各款现状配色（零回归），可通过 `theme` / `preset` / `items` 覆盖换色（见「主题与自定义」）；标签字体默认 `sans-serif` 中文回退，可用 `fontFamily` 变更但需双端复测居中。
 - 固定 5 项布局（槽位表按 5 项实测）；`items` 少于/多于 5 项会按首尾槽位均分槽位，但 02/05/06/07/09/10 的装饰几何按 5 项设计，建议只传 5 项。
 - 01 的「胶囊右侧槽位右移」与 06 的「环形槽位」各自覆盖了点击命中中心（`nav-registry.uts` → `getNavHitCenters`），其余款直接用槽位中心。

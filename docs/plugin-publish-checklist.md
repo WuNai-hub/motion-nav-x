@@ -86,7 +86,7 @@
 - **真实仓库地址**：`repository` 现占位 `github:WuNai-hub/motion-nav-x`。
 - **联系方式**：`dcloudext.contact.qq` 当前为空。
 - 发布界面核对 **`dcloudext.type`**：uvue 组件的确切字符串（package.json 现为 `component-uvue`，未获官方确认，以下拉项实际选项为准）。
-- **真机兼容矩阵当前为占位**：`uni_modules.platforms` 仅基于 iOS / Android **模拟器**实测，HarmonyOS / Web / 小程序未验证，`minVersion` / `extVersion` 需真机复核后再定稿。
+- **平台兼容矩阵（已更新）**：App Android / iOS（模拟器；Android 另完成真机复测）、Web（Chrome / Safari）、微信小程序、支付宝小程序均已实测并标 `√`；HarmonyOS 因缺 DevEco Studio 工具链未验证，标 `x`。`minVersion` / `extVersion` 可在真机复核后再定稿。
 
 ### 发布动作步骤
 1. 用 HBuilderX 打开 `uni_modules/dange-mx-bottom-nav`（确认活动工程为 `motion-nav-x`）。
@@ -105,7 +105,7 @@
 | 3 | 建插件目录 | 在工程内新建 `uni_modules/<plugin_id>/`，把组件迁入 | 目录名 = 插件 ID，格式 `作者ID-插件英文名称`；作者 ID ≥2 字符，禁用 `DCloud`/`uni` 关键字，仅英文数字 | ✅ 已建 `uni_modules/dange-mx-bottom-nav/`（2026-12-28） |
 | 4 | 迁组件 + uts | `components/mx-bottom-nav/**` 整体移入插件目录；`nav-*.uts` 随宿主一起保留相对引用 | 插件目录**不允许** `manifest.json / pages.json / App.vue(uvue) / main.js(uts) / uni.scss`；组件不能含根级工程文件 | ✅ 已迁移（16 文件），工程级 `components/` 已删除 |
 | 5 | 写 `package.json` | 按第三节模板补齐字段 | `id/displayName/version/description/keywords/repository/engines/dcloudext/uni_modules` 均必填 | ✅ 骨架已回填（MIT/免费/dange） |
-| 6 | 平台兼容声明 | `uni_modules.platforms.client["uni-app-x"]` 按实测勾选；`dcloudext.vapor = "√"` | HBuilderX 4.71+ 新规范：`√`支持 / `x`不支持 / `-`不确定 | ⬜ 待办 |
+| 6 | 平台兼容声明 | `uni_modules.platforms.client["uni-app-x"]` 按实测勾选；`dcloudext.vapor = "√"` | HBuilderX 4.71+ 新规范：`√`支持 / `x`不支持 / `-`不确定 | ✅ 已按实测更新（Web / 微信 / 支付宝 `√`，鸿蒙 `x`，多语言 `√`）；下一版发布时一并带上 |
 | 7 | 隐私/权限声明 | 填 `dcloudext.declaration.{ads,data,permissions}` | **必填**；本项目无三方 SDK，可写「无 / 插件不采集任何数据 / 无」 | ✅ 骨架已填 |
 | 8 | 补文档 | `readme.md`、`changelog.md`、`license.md`、根仓 `LICENSE` | `license.md` 为「插件使用协议说明」，`readme.md` 为插件文档，均为 uni_modules 约定文件名（非强制，但强烈建议） | ✅ 均已就位（骨架内 + 根 LICENSE） |
 | 9 | 本地验证 | 在**独立空工程**里用 HBuilderX 导入该 uni_modules，跑 Android / iOS（+ 可选鸿蒙/Web） | 插件必须在「使用者工程」可用，而非只在演示工程可用 | ⬜ 待办 |

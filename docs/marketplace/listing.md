@@ -1,7 +1,7 @@
 # MX Bottom Nav · 插件市场详情页文案
 
 > 用途：DCloud 插件市场（ext.dcloud.net.cn）详情页发布文案，可直接复制到发布后台。
-> 插件 ID：`dange-mx-bottom-nav`｜版本：**1.0.1**｜作者：蛋哥（dange）｜协议：MIT｜价格：免费
+> 插件 ID：`dange-mx-bottom-nav`｜已上架版本：**1.0.1**（下一版待发布，含 Web / 微信小程序 / 支付宝小程序适配与多语言）｜作者：蛋哥（dange）｜协议：MIT｜价格：免费
 > 事实口径：仓库 `README.md`、`docs/plugin-publish-checklist.md`、`docs/scenarios-and-extensibility.md`、`docs/perf-report.md`、`uni_modules/dange-mx-bottom-nav/package.json`。
 
 ---
@@ -22,27 +22,28 @@ MX Bottom Nav 是面向 **uni-app x（蒸汽模式）** 的底部导航组件：
 
 10 款 variant 覆盖常见导航形态：`expand` 伸缩标签、`island` 浮岛让位、`line` 弹线落点、`lens` 磨砂透镜、`flip` 翻面选中、`orbit` 环轨居中、`drawer` 抽屉书签、`spot` 聚光追踪、`split` 双岛开合、`ink` 墨滴相连；每款都是独立绘制函数，只依赖统一帧数据，切换过程确定、可重放。
 
-组件针对蒸汽模式做了适配，并提供完整的主题能力：18 个可选主题参数、light / dark / brand 三套预设，以及列表项级别的颜色与图标尺寸覆盖；**不传主题时逐像素保持各款现状配色，零回归风险**。交互上支持 `v-model` 双向绑定与 `change` 事件，点击命中按款型分别计算，另有动效开关与滚动暂停，方便长列表与页面转场编排。
+组件针对蒸汽模式做了适配，并提供完整的主题能力：18 个可选主题参数、light / dark / brand 三套预设，以及列表项级别的颜色与图标尺寸覆盖；**不传主题时逐像素保持各款现状配色，零回归风险**。交互上支持 `v-model` 双向绑定与 `change` 事件，点击命中按款型分别计算，另有动效开关与滚动暂停，方便长列表与页面转场编排。多语言通过 `locale` prop 内置 zh-Hans / zh-Hant / en / ja / ko 默认标签；除 App 双端外，还适配了 uni-app x Web（Chrome / Safari）、微信小程序与支付宝小程序。
 
 适合需要强风格底部导航、又不希望引入图片资源的应用。
 
 ## 四、适用平台与前提
 
-> ⚠️ **本插件仅支持 uni-app x + 蒸汽模式**（`manifest.json` → `uni-app-x.vapor = true`）。**旧版 uni-app（vue / nvue）、小程序、Web 均不适用**，请勿在这些工程中使用。
+> ⚠️ **本插件仅支持 uni-app x + 蒸汽模式**（`manifest.json` → `uni-app-x.vapor = true`）。**旧版 uni-app（vue / nvue）不适用**，请勿在这些工程中使用。
 
 | 平台 | 支持情况 | 说明 |
 |---|---|---|
 | uni-app x · App iOS | ✅ 已验证（模拟器口径）；真机适配持续验证中 | HBuilderX 5.39 / iOS 18.6 模拟器（iPhone 16 Pro） |
 | uni-app x · App Android | ✅ 已验证（模拟器 + **真机**）；软件渲染下原 ≤20ms 目标 blocked | Android 14 AVD（软件渲染）；真机 HONOR REP-AN00 / Android 15（1224×2700@520dpi，60Hz） |
-| uni-app x · 鸿蒙 HarmonyOS | ❌ 未适配 / 未验证 | `package.json` 中标为不支持 |
-| uni-app x · Web | ❌ 未验证 | 04 的毛玻璃在 Web 可走原生 backdrop-filter，但整体未验证 |
-| 各小程序 | ❌ 不支持 | 依赖 uni-app x 与 canvas 2D |
+| uni-app x · Web（Chrome / Safari） | ✅ 已验证 | uni-app x Web（VDOM）；10 款静止态 + 真实点击 + 场景页 / tabbar + 主题 / 多语言 |
+| uni-app x · 微信小程序 | ✅ 已验证 | 微信开发者工具 2.02 / 基础库 3.18.1；10 款静止态 + 场景页真实点击 + tabbar + `locale` |
+| uni-app x · 支付宝小程序 | ✅ 已验证 | Mini Program Studio 3.11.0 / 基础库 2.10.36；10 款静止态 + 场景页 / tabbar 真实点击 + 多语言 / 主题 |
+| uni-app x · 鸿蒙 HarmonyOS | ❌ 未验证（`package.json` 中标为不支持） | 本机缺 DevEco Studio 工具链，待环境就绪后验证 |
 | 旧版 uni-app（vue / nvue） | ❌ 不支持 | 本插件只面向 uni-app x |
 
 前提条件：
 
 - HBuilderX 5.39+，工程为 uni-app x（Vue 3）并开启**蒸汽模式**；
-- 依赖 `<canvas>` 2D、`requestAnimationFrame`、UTS 与 `getCurrentInstance()`；
+- 依赖 `<canvas>` 2D、`requestAnimationFrame`（小程序端为 `CanvasContext.requestAnimationFrame`，不可用时回退 `setTimeout`）、UTS 与 `getCurrentInstance()`；
 - 组件根宽 100%、高度按逻辑画布等比缩放，需由父容器控制宽度；背景透明（02 缺口、09 缝隙会真实透出下层页面内容）。
 
 ## 五、安装与使用
@@ -50,7 +51,7 @@ MX Bottom Nav 是面向 **uni-app x（蒸汽模式）** 的底部导航组件：
 ### 安装（uni_modules 自动引入）
 
 1. **插件市场安装（推荐）**：在 HBuilderX 插件市场搜索 `MX Bottom Nav`，安装到工程的 `uni_modules/` 下。
-2. **手动拷贝**：下载插件包解压后，把 `uni_modules/dange-mx-bottom-nav/` 整体拷贝到工程的 `uni_modules/` 下（若插件 ID 经官方核对后调整，请同步修改目录名与 `package.json` 的 `id`）。
+2. **手动拷贝**：下载插件包解压后，把 `uni_modules/dange-mx-bottom-nav/` 整体拷贝到工程的 `uni_modules/` 下。
 3. **组件引入**：组件通过 **easycom 自动识别 `mx-bottom-nav`**，页面里直接使用标签即可，无需手动注册；也可以显式 `import`。后续发布/更新版本时，在 HBuilderX 中右键 `uni_modules/dange-mx-bottom-nav` 选择「发布到插件市场」。
 
 > 插件目录内不含 `manifest.json / pages.json / App.uvue / main.ts / uni.scss` 等工程壳文件。
@@ -126,10 +127,10 @@ MX Bottom Nav 是面向 **uni-app x（蒸汽模式）** 的底部导航组件：
 ## 七、常见问题与限制
 
 1. **固定 5 项布局**：槽位表按 5 项实测，`items` 少于/多于 5 项会按首尾槽位均分槽位，但 02 / 05 / 06 / 07 / 09 / 10 的装饰几何按 5 项设计，**建议只传 5 项**。
-2. **毛玻璃差异**：04 磨砂透镜的真模糊仅在 **iOS（及 Web）** 由原生 `backdrop-filter` 提供；**Android 回退为 canvas 半透明玻璃底**（无真模糊，其余观感一致），VDOM 模式下同样退化。Android-only 产品请谨慎选择该款。
+2. **毛玻璃差异**：04 磨砂透镜的真模糊仅在 **iOS（及 Web）** 由原生 `backdrop-filter` 提供；**Android 与小程序回退为 canvas 半透明玻璃底**（无真模糊，其余观感一致），VDOM 模式下同样退化。Android-only 产品请谨慎选择该款。
 3. **性能口径**：**Android 真机**（HONOR REP-AN00 / Android 15 / 60Hz，默认全分辨率 `RES_SCALE=1.0`）动画帧间隔 **15.8–16.6ms/帧全部跟住 60Hz vsync**，`dumpsys gfxinfo` janky **2.13%**、p95 **12ms**；点击链路与底栏隐藏/恢复三段式交互实测通过。**模拟器口径**（历史数据，供横向参考）：iOS 15.9–30.2ms/帧（均值 22.7，`spot` 83.0→28.3）、Android 19.3–25.5ms/帧（均值 21.8，未达「全部 ≤20ms」，受软件渲染限制，故在真机上以跟住 vsync 为准）。低端机可用 `renderScale` prop 降档（如 `:render-scale="0.7"`）。冷启动首次动画有 1–3s 级预热停顿。数据详见 `docs/perf-report.md`。
 4. **读屏语义**：Canvas 自绘的文字与图标**没有读屏语义**，无障碍场景需在组件外层自行补充语义。
-5. **平台适配**：**HarmonyOS 未适配 / 未验证**；Web 与各小程序不支持；旧版 uni-app（vue/nvue）不支持。
+5. **平台适配**：已适配并验证 App（Android / iOS）、uni-app x Web（Chrome / Safari）、微信小程序、支付宝小程序；**HarmonyOS 未验证**（`package.json` 标 `x`）；旧版 uni-app（vue/nvue）不支持。小程序端通过 `uni.createCanvasContextAsync` + 异步 rect 缓存适配，支付宝 `navigateTo` 转场后首次绘制有延时补绘兜底。
 6. 其他已知近似：五枚图标为手绘矢量，细节比例按各款做了适配（~1–3px 级差异）；05 翻面用 scaleY 模拟 180°、无真实 3D；03 残波、08 光锥晕、10 墨滴颈部为近似模型；标签字体默认 `sans-serif` 中文回退，改 `fontFamily` 需双端复测居中。
 
 ## 八、致谢
@@ -142,4 +143,4 @@ MX Bottom Nav 是面向 **uni-app x（蒸汽模式）** 的底部导航组件：
 - **作者**：蛋哥（英文 ID：`dange`）。
 - **价格**：免费（普通授权版 / 源码版均 0.00 元）。
 - **更新记录**：见插件目录 `uni_modules/dange-mx-bottom-nav/changelog.md`（当前 1.0.1，修复 orbit 点击、页面栈首帧裁切、renderScale 运行期切换与自定义扩展问题）。
-- **源码仓库**：`github:WuNai-hub/motion-nav-x`（暂定，以实际上架为准）。
+- **源码仓库**：`github:WuNai-hub/motion-nav-x`（<https://github.com/WuNai-hub/motion-nav-x>）。
