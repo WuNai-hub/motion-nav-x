@@ -3,7 +3,7 @@
 本文件记录用户可见的行为变化（[Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格）。
 插件包内的版本记录另见 `uni_modules/dange-mx-bottom-nav/changelog.md`。
 
-## [Unreleased]
+## [1.0.1] - 2026-12-31
 
 ### 修复
 - 06 环轨居中（orbit）真机点击失效：命中边界判断在槽位序列非升序时恒为越界，且 `|偏移|=2` 的命中中心计算错误；已修正并通过 Android 真机回归。
@@ -37,4 +37,5 @@
 - 性能为模拟器口径（Android 未达「全部 ≤20ms」目标，blocked）；冷启动首次动画仍有预热停顿。详见 `docs/perf-report.md`。
 - canvas 自绘的文字与图标无读屏语义。
 
+[1.0.1]: https://github.com/WuNai-hub/motion-nav-x/releases/tag/v1.0.1
 [1.0.0]: https://github.com/WuNai-hub/motion-nav-x/releases/tag/v1.0.0

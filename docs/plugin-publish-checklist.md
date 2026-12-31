@@ -7,7 +7,19 @@
 
 ---
 
-## 0.0 发布结果（2026-12-30）
+## 0.0.1 更新发布 v1.0.1（2026-12-31）
+
+| 项 | 值 |
+|---|---|
+| 状态 | **已发布 / 已上线**（详情页显示 版本 1.0.1，更新日期 2026-12-31） |
+| 插件详情页 URL | https://ext.dcloud.net.cn/plugin?id=32308 |
+| 版本 / 更新日期 | `1.0.1` / 2026-12-31 |
+| 更新日志 | 修复 orbit 点击失效、页面栈首帧导航裁切、运行期 renderScale 缩放、drawer 单项色、island 选中标签色、paddingX 命中内缩，并补充 Android 真机验证记录 |
+| 上传文件 | 新 `docs/marketplace/dange-mx-bottom-nav.zip`（98.39 KB，含 1.0.1 源码与 changelog）、`uni_modules/dange-mx-bottom-nav/readme.md`（10.35 KB） |
+| 标签 | 后台上限 5 个，调整为 `底部导航 tabbar uni-appx canvas 动效`（原 `uni-app x` 拆成 2 个词导致 6 个被拒） |
+| 可见性核验 | 详情页公开显示 版本 1.0.1、更新日期 2026-12-31、插件包体积 96.9 KB、标签 5 个、仓库链接正常 |
+
+## 0.0 发布结果（2026-12-30，v1.0.0）
 
 | 项 | 值 |
 |---|---|
@@ -15,7 +27,7 @@
 | 插件详情页 URL | https://ext.dcloud.net.cn/plugin?id=32308 |
 | 市场记录 ID | `32308` |
 | 插件 ID | `dange-mx-bottom-nav` |
-| 显示名称 / 版本 | `MX Bottom Nav` / `1.0.0` |
+| 显示名称 / 版本 | `MX Bottom Nav` / `1.0.0`（最新 1.0.1，见 0.0.1） |
 | 发布时间 | 2026-12-30 21:54:11（GMT+8） |
 | 后台管理页 | https://ext.dcloud.net.cn/manage |
 | 上传文件 | `docs/marketplace/dange-mx-bottom-nav.zip`（96.30 KB）、`uni_modules/dange-mx-bottom-nav/readme.md`（10.35 KB） |
