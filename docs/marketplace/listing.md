@@ -1,7 +1,7 @@
 # MX Bottom Nav · 插件市场详情页文案
 
 > 用途：DCloud 插件市场（ext.dcloud.net.cn）详情页发布文案，可直接复制到发布后台。
-> 插件 ID：`dange-mx-bottom-nav`｜已上架版本：**1.0.1**（下一版待发布，含 Web / 微信小程序 / 支付宝小程序适配与多语言）｜作者：蛋哥（dange）｜协议：MIT｜价格：免费
+> 插件 ID：`dange-mx-bottom-nav`｜版本：**1.1.0**｜作者：蛋哥（dange）｜协议：MIT｜价格：免费
 > 事实口径：仓库 `README.md`、`docs/plugin-publish-checklist.md`、`docs/scenarios-and-extensibility.md`、`docs/perf-report.md`、`uni_modules/dange-mx-bottom-nav/package.json`。
 
 ---
@@ -142,5 +142,5 @@ MX Bottom Nav 是面向 **uni-app x（蒸汽模式）** 的底部导航组件：
 - **开源协议**：MIT（版权归 蛋哥 / dange），详见仓库根目录 `LICENSE` 与 `uni_modules/dange-mx-bottom-nav/license.md`。
 - **作者**：蛋哥（英文 ID：`dange`）。
 - **价格**：免费（普通授权版 / 源码版均 0.00 元）。
-- **更新记录**：见插件目录 `uni_modules/dange-mx-bottom-nav/changelog.md`（当前 1.0.1，修复 orbit 点击、页面栈首帧裁切、renderScale 运行期切换与自定义扩展问题）。
+- **更新记录**：见插件目录 `uni_modules/dange-mx-bottom-nav/changelog.md`（当前 1.1.0：新增 `locale` 多语言与 Web / 微信小程序 / 支付宝小程序 / 鸿蒙适配，修复小程序转场首帧丢绘、支付宝点击报错、鸿蒙图标与点击偏移等问题）。
 - **源码仓库**：`github:WuNai-hub/motion-nav-x`（<https://github.com/WuNai-hub/motion-nav-x>）。

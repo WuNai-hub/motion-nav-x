@@ -6,7 +6,7 @@
 - **motion-nav-x**：uni-app x（蒸汽模式，`vapor:true`，HBuilderX 5.39）的 **canvas 自绘底部导航插件**，10 款动效 variant。
 - 路径：`/Users/yyds/Documents/workCode2/motion-nav-x`
 - 开源仓库：`git@github.com:WuNai-hub/motion-nav-x.git`（MIT；用 SSH 推送，勿用 token）
-- 已上架 DCloud 插件市场：https://ext.dcloud.net.cn/plugin?id=32308 （**v1.0.1**，2026-12-31 更新发布，已上线；v1.0.0 于 2026-12-30 首发）
+- 已上架 DCloud 插件市场：https://ext.dcloud.net.cn/plugin?id=32308 （**v1.1.0**，2027-01-01 更新发布，已上线；v1.0.0 于 2026-12-30 首发，v1.0.1 于 2026-12-31 更新）
 
 ## 二、结构速览
 ```

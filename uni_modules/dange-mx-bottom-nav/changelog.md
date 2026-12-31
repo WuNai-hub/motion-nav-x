@@ -1,6 +1,6 @@
 # 更新记录
 
-## 未发布
+## 1.1.0（2027-01-01）
 
 - 新增 `locale` prop 与内置多语言默认项（zh-Hans / zh-Hant / en / ja / ko）；传自定义 `items` 时仍以 `items` 为准
 - 适配 uni-app x Web（Chromium / Safari）并通过验证

@@ -1,7 +1,7 @@
 {
   "id": "dange-mx-bottom-nav",
   "displayName": "MX Bottom Nav",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "uni-app x 蒸汽模式 canvas 自绘底部导航，10 款动效 variant，零图片零依赖",
   "keywords": [
     "底部导航",

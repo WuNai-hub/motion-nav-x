@@ -3,7 +3,7 @@
 本文件记录用户可见的行为变化（[Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格）。
 插件包内的版本记录另见 `uni_modules/dange-mx-bottom-nav/changelog.md`。
 
-## [Unreleased]
+## [1.1.0] - 2027-01-01
 
 ### 新增
 - `locale` prop 与内置多语言默认项（`zh-Hans` / `zh-Hant` / `en` / `ja` / `ko`）：未传 `items` 时按 `locale` 切换默认标签，自定义 `items` 仍优先；`items` 未传改为内部解析默认值（不再要求父级传数组）。
@@ -47,5 +47,6 @@
 - 性能为模拟器口径（Android 未达「全部 ≤20ms」目标，blocked）；冷启动首次动画仍有预热停顿。详见 `docs/perf-report.md`。
 - canvas 自绘的文字与图标无读屏语义。
 
+[1.1.0]: https://github.com/WuNai-hub/motion-nav-x/releases/tag/v1.1.0
 [1.0.1]: https://github.com/WuNai-hub/motion-nav-x/releases/tag/v1.0.1
 [1.0.0]: https://github.com/WuNai-hub/motion-nav-x/releases/tag/v1.0.0

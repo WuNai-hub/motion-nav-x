@@ -6,7 +6,7 @@
 - 验证环境：HBuilderX 5.39，iPhone 16 Pro 模拟器（iOS 18.6）、Android 真机（REP-AN00）、uni-app x Web（Chrome / Safari）、微信开发者工具、支付宝小程序开发者工具、DevEco Studio 鸿蒙模拟器（2in1，HarmonyOS 6.0.0）；10 款逐款静态对照 + 真实点击 + 场景页 / tabbar 实际使用（见 `docs/preview/`、`docs/platform-adaptation.md`）
 - 独立工程：不依赖、不改动其它在研项目
 
-**发布形态**：`uni_modules/dange-mx-bottom-nav`（插件 ID：`dange-mx-bottom-nav`，MIT / 免费），2026-12-28 已把组件源码落位到真实 `uni_modules/`，工程级 `components/` 已删除。**已于 2026-12-30 21:54:11 在 DCloud uni-app 插件市场正式发布，并于 2026-12-31 更新发布 v1.0.1（状态：已上线）**，详情页：https://ext.dcloud.net.cn/plugin?id=32308 。详情页文案与素材见 `docs/marketplace/`（含 `listing.md` / `keywords.txt` / `assets/`），发布清单见 `docs/plugin-publish-checklist.md`。
+**发布形态**：`uni_modules/dange-mx-bottom-nav`（插件 ID：`dange-mx-bottom-nav`，MIT / 免费），2026-12-28 已把组件源码落位到真实 `uni_modules/`，工程级 `components/` 已删除。**已于 2026-12-30 21:54:11 在 DCloud uni-app 插件市场正式发布，2026-12-31 更新 v1.0.1，2027-01-01 更新 v1.1.0（状态：已上线）**，详情页：https://ext.dcloud.net.cn/plugin?id=32308 。详情页文案与素材见 `docs/marketplace/`（含 `listing.md` / `keywords.txt` / `assets/`），发布清单见 `docs/plugin-publish-checklist.md`。
 
 ## 致谢
 

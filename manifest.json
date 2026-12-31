@@ -2,8 +2,8 @@
     "name" : "motion-nav-x",
     "appid" : "",
     "description" : "10 种底部导航 UI（uni-app x 蒸汽模式 · canvas 2D 自绘）",
-    "versionName" : "1.0.1",
-    "versionCode" : "101",
+    "versionName" : "1.1.0",
+    "versionCode" : "110",
     "uni-app-x" : {
         "vapor" : true,
         "styleIsolationVersion" : "2",
