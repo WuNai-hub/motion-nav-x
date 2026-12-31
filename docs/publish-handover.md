@@ -63,3 +63,45 @@
 - [x] 文档状态同步（checklist/README/handover）
 
 > 发布复盘：本机缺 macOS「屏幕录制」授权导致桌面控制无法读写原生文件对话框；改为 Edge 浏览器扩展填表 + 用户在真实文件选择器手动选取文件完成上传。预览截图按交接手册只选 5 张（1 封面 + 01/03/05/10 四款），非 10 款全覆盖；如需覆盖全部 10 款，须另行调整手册口径并在后台「修改插件信息」替换截图。
+
+---
+
+## 八、更新发布流程（v1.0.x，2026-12-31 沉淀）
+
+> 以后每次发新版按此流程走；本次 v1.0.1 已按此完成并上线。
+
+### A. 发布前本地准备（本地同时做零回归复测）
+1. 代码修复完成并真机回归通过：全量源文件 `cli lsp lint --file <abs> --project <abs>` **0 诊断**；`DEBUG_PERF=false`、`DEBUG_LOG=false`；默认态截图与修复前基线对比（导航带 `meanAbs` 阈值 0.05）。
+2. 升版本号：
+   - `manifest.json`：`versionName` → `1.0.x`，`versionCode` → `10x`（1.0.1 用 `101`）。
+   - `uni_modules/dange-mx-bottom-nav/package.json`：`version` → `1.0.x`。
+3. 写更新日志（不得出现 QQ/微信等联系方式，不得写日期版本）：
+   - `uni_modules/dange-mx-bottom-nav/changelog.md` 顶部新增 `## 1.0.x（YYYY-MM-DD）` 与条目（插件包内，会随 zip 上传）。
+   - 根 `CHANGELOG.md`：`[Unreleased]` → `## [1.0.x] - YYYY-MM-DD`，底部补 release 链接。
+   - `docs/marketplace/listing.md`：同步版本号与「更新记录」说明。
+4. 重新打插件包并校验：
+   - 推荐直接运行 `scripts/release/make_marketplace_zip.sh`（重建 `docs/marketplace/dange-mx-bottom-nav.zip`、解压 diff 校验与源码一致、打印大小）。
+   - 手工命令等价：`cd uni_modules && zip -rq ../docs/marketplace/dange-mx-bottom-nav.zip dange-mx-bottom-nav -x "*.DS_Store" -x "__MACOSX/*"`；包内不得有 `unpackage/ .git/ node_modules/`。
+5. 先在本地提交 release 改动（含 zip），发布成功后回填文档再提交并 SSH 推送。
+
+### B. 插件市场更新（Edge 已登录 DCloud 账号）
+1. 打开管理更新页：`https://ext.dcloud.net.cn/publish?id=32308&op=update`（插件记录 ID `32308`，ID `dange-mx-bottom-nav`）。
+2. 改 `*插件版本` 为 `1.0.x`；`*更新日志` 填本次修复/新增的 markdown 列表（不写版本号日期、不写联系方式）。
+3. `*标签` **上限 5 个**（空格分隔），当前固定用：`底部导航 tabbar uni-appx canvas 动效`；注意 `uni-app x` 会被拆成 2 个词导致 6 个而被拒。
+4. 滚动到上传区依次上传：
+   - `*插件包` → `docs/marketplace/dange-mx-bottom-nav.zip`；等待出现「上传成功」；
+   - `插件使用说明` → `uni_modules/dange-mx-bottom-nav/readme.md`；等待出现「上传成功」；
+   - `插件使用示例工程` 可选，当前不传。
+   - 文件选择器操作：点「选择文件」→ 系统面板 `Cmd+Shift+G` → `Cmd+V` 粘贴绝对路径 → `Return` 选中 → 再 `Return` 打开；随后核对网页出现「上传成功」。
+5. 滚到页面底部点「保存」→ 按钮变「正在保存...」→ 出现「插件发布成功了…」弹窗即成功，点「好的」。
+6. 到详情页 https://ext.dcloud.net.cn/plugin?id=32308 核对：**版本号、更新日期、插件包体积、标签** 均已更新。
+7. 回填文档并提交推送（SSH remote `git@github.com:WuNai-hub/motion-nav-x.git`）：
+   - `docs/plugin-publish-checklist.md` 顶部新增本版本发布记录；
+   - 本文件顶部结果行、`docs/status.md`「已上架」行、`README.md` 发布形态行。
+8. 回报用户：新版本号、详情页 URL、核验到的版本/日期。
+
+### C. 本次 v1.0.1 的踩坑备忘
+- 标签超 5 个会弹「标签数量上限为5个，请删减后再提交」，必须先改标签再保存。
+- 文件选择器必须用真实系统对话框；直接点网页 input 不会触发上传。
+- 浏览器自动化要点：先 `set frontmost` 再发点击/键盘；输入中文用 `pbcopy` + `Cmd+V`；操作前 `screencapture` 确认坐标（滚动后位置会变）。
+- 详情页包体积显示 96.9 KB（后台按压缩后口径），上传提示 98.39 KB，属正常差异。
