@@ -19,7 +19,7 @@
    * - 支持 v-model（modelValue 为激活 key）；父组件不绑定 v-model 时也能自驱动（内部 shownIndex）；
    * - glass=true 的款型（04 磨砂透镜）在 canvas 下层放一个原生 backdrop-filter view。
    */
-  import { MXNavItem, MXNavFrame, MXNavVariantSpec, MXNavTheme, ResolvedTheme, MX_NAV_DEFAULT_ITEMS } from './nav-types.uts'
+  import { MXNavItem, MXNavFrame, MXNavVariantSpec, MXNavTheme, ResolvedTheme, MX_NAV_DEFAULT_ITEMS, getLocaleNavItems } from './nav-types.uts'
   import { clamp01, resolveTheme } from './nav-math.uts'
   import { getNavSpec, drawNav, getNavHitCenters } from './nav-registry.uts'
 
@@ -28,9 +28,21 @@
       type: String,
       default: 'expand'
     },
+    /**
+     * 导航项列表。null/不传 = 使用内置默认 5 项（可按 locale 切换内置语言）；
+     * 传入数组（含空数组）则完全以传入数据为准。
+     */
     items: {
-      type: Array as PropType<MXNavItem[]>,
-      default: (): MXNavItem[] => MX_NAV_DEFAULT_ITEMS
+      type: Array as PropType<MXNavItem[] | null>,
+      default: null
+    },
+    /**
+     * 多语言：仅当未传 items（或 items 为 null）时生效，选择内置 item 标签语言。
+     * 支持 zh-Hans（默认）/ zh-Hant / en / ja / ko；传自定义 items 时以 items 的 label 为准。
+     */
+    locale: {
+      type: String,
+      default: ''
     },
     modelValue: {
       type: String,
@@ -120,6 +132,14 @@
   let drawH = 0
   let disposed = false
   let inited = false
+  // #ifdef MP-WEIXIN || MP-ALIPAY
+  // 小程序端不支持同步 getBoundingClientRect/offsetWidth，异步测量后缓存 root 矩形
+  let mpRootLeft = 0.0
+  let mpRootTop = 0.0
+  let mpRootWidth = 0.0
+  let mpRootHeight = 0.0
+  let mpCanvasCtx: CanvasContext | null = null
+  // #endif
 
   // ---------------------------------------------------------------- 样式
 
@@ -169,8 +189,18 @@
   let lastTs = 0
   let pausedElapsed = 0
 
+  /** 解析生效 items：显式传入数组用传入值（含空数组）；未传则按 locale 取内置项 */
+  const resolveItems = (): MXNavItem[] => {
+    const raw = props.items
+    if (raw == null) {
+      if (props.locale.length > 0) return getLocaleNavItems(props.locale)
+      return MX_NAV_DEFAULT_ITEMS
+    }
+    return raw
+  }
+
   const findIndexByKey = (key: string): number => {
-    const items = props.items
+    const items = resolveItems()
     for (let i = 0; i < items.length; i++) {
       if (items[i].key == key) return i
     }
@@ -179,9 +209,10 @@
 
   // 初始选中：modelValue 匹配项，空/不匹配则第 0 项
   const initIndex = findIndexByKey(props.modelValue)
-  if (props.items.length > 0) {
+  const initItems = resolveItems()
+  if (initItems.length > 0) {
     shownIndex = initIndex >= 0 ? initIndex : 0
-    if (shownIndex > props.items.length - 1) shownIndex = props.items.length - 1
+    if (shownIndex > initItems.length - 1) shownIndex = initItems.length - 1
   }
   prevIndex = shownIndex
 
@@ -195,7 +226,7 @@
   }
 
   const sanitizeItems = (): MXNavItem[] => {
-    const items = props.items
+    const items = resolveItems()
     let dirty = false
     for (let i = 0; i < items.length; i++) {
       if (!isKnownIconId(items[i].icon)) {
@@ -236,6 +267,17 @@
     return frame
   }
 
+  /** 重设基础变换（dpr 缩放）：App/Web 用 resetTransform+scale；小程序 2D canvas 用 setTransform */
+  const resetBaseTransform = (c: CanvasRenderingContext2D): void => {
+    // #ifdef MP-WEIXIN || MP-ALIPAY
+    c.setTransform(drawDpr, 0, 0, drawDpr, 0, 0)
+    // #endif
+    // #ifndef MP-WEIXIN || MP-ALIPAY
+    c.resetTransform()
+    c.scale(drawDpr, drawDpr)
+    // #endif
+  }
+
   // ---------------------------------------------------------------- 绘制
 
   const render = (): void => {
@@ -243,9 +285,8 @@
     if (c == null || cssW <= 0 || cssH <= 0 || drawW <= 0 || drawH <= 0) return
     // 每帧都重设基础变换（dpr 缩放）再绘制：
     // 实测 iOS 蒸汽模式在组件重渲染（props/父组件更新）后会把 canvas context 变换重置为单位矩阵，
-    // 若依赖初始 scale 常驻，重渲染后画面会缩成 1/dpr；每帧 resetTransform + scale 可自愈。
-    c.resetTransform()
-    c.scale(drawDpr, drawDpr)
+    // 若依赖初始 scale 常驻，重渲染后画面会缩成 1/dpr；每帧重设变换可自愈。
+    resetBaseTransform(c)
     c.clearRect(0, 0, drawW, drawH)
     c.save()
     // 逻辑坐标系不变：drawW/spec.width 等于原 cssW/spec.width × resScale
@@ -269,10 +310,20 @@
   // 低频自愈：确认 backing store 尺寸仍是 css × dpr（不在每帧调用：uni.getElementById + 属性读取
   // 在模拟器上开销明显，每帧调会把帧率从 ~45fps 拖到 ~13fps）。在切换/重排等时机调用即可。
   const healBacking = (): void => {
-    const el = uni.getElementById<UniCanvasElement>(canvasId)
-    if (el == null) return
+    const c = ctx
+    if (c == null) return
     const wantW = Math.round(drawW * drawDpr)
     const wantH = Math.round(drawH * drawDpr)
+    // #ifdef MP-WEIXIN || MP-ALIPAY
+    const cv = c.canvas
+    if (cv != null && (cv.width != wantW || cv.height != wantH)) {
+      cv.width = wantW
+      cv.height = wantH
+    }
+    // #endif
+    // #ifndef MP-WEIXIN || MP-ALIPAY
+    const el = uni.getElementById<UniCanvasElement>(canvasId)
+    if (el == null) return
     if (el.width != wantW || el.height != wantH) {
       if (DEBUG_LOG) {
         console.log('[mx-bottom-nav] backing heal ' + canvasId + ' was=' + el.width + 'x' + el.height + ' -> ' + wantW + 'x' + wantH)
@@ -280,6 +331,7 @@
       el.width = wantW
       el.height = wantH
     }
+    // #endif
   }
 
   // ---------------------------------------------------------------- 尺寸测量 / backing store
@@ -302,6 +354,10 @@
 
   // 量组件根宽（root view 宽度 100%，不受 canvas backing store 影响）
   const measureRootWidth = (): number => {
+    // #ifdef MP-WEIXIN || MP-ALIPAY
+    return mpRootWidth
+    // #endif
+    // #ifndef MP-WEIXIN || MP-ALIPAY
     const rootEl = uni.getElementById<UniElement>(rootId)
     if (rootEl != null) {
       const rw = rootEl.offsetWidth
@@ -311,17 +367,31 @@
     // canvas 布局宽现在是 drawW（视觉尺寸 × resScale），兜底时换算回视觉尺寸
     if (el != null && el.offsetWidth > 0) return el.offsetWidth / resScale
     return 0
+    // #endif
   }
 
   const setupBacking = (): boolean => {
-    const el = uni.getElementById<UniCanvasElement>(canvasId)
     const c = ctx
-    if (el == null || c == null || cssW <= 0 || cssH <= 0 || drawW <= 0 || drawH <= 0) return false
-    el.width = Math.round(drawW * drawDpr)
-    el.height = Math.round(drawH * drawDpr)
-    c.resetTransform()
-    c.scale(drawDpr, drawDpr)
+    if (c == null || cssW <= 0 || cssH <= 0 || drawW <= 0 || drawH <= 0) return false
+    const wantW = Math.round(drawW * drawDpr)
+    const wantH = Math.round(drawH * drawDpr)
+    // #ifdef MP-WEIXIN || MP-ALIPAY
+    const cv = c.canvas
+    if (cv != null) {
+      cv.width = wantW
+      cv.height = wantH
+    }
+    resetBaseTransform(c)
     return true
+    // #endif
+    // #ifndef MP-WEIXIN || MP-ALIPAY
+    const el = uni.getElementById<UniCanvasElement>(canvasId)
+    if (el == null) return false
+    el.width = wantW
+    el.height = wantH
+    resetBaseTransform(c)
+    return true
+    // #endif
   }
 
   const measureAndApply = (force: boolean): boolean => {
@@ -340,7 +410,87 @@
   // 初始化（同步 getElementById + getContext('2d')；布局未就绪时短间隔重试）
   let firstLog = true
   let initCanvas: (retry: number) => void = (retry: number) => {}
+
+  // #ifdef MP-WEIXIN || MP-ALIPAY
+  // 小程序端：createCanvasContextAsync 取 2D 上下文；root 宽/矩形用 getBoundingClientRectAsync 异步缓存
+  const initCanvasMp = (retry: number): void => {
+    if (disposed) return
+    if (ctx == null) {
+      if (instance == null || instance.proxy == null) {
+        if (retry < 24) setTimeout(() => { initCanvasMp(retry + 1) }, 80)
+        return
+      }
+      uni.createCanvasContextAsync({
+        id: canvasId,
+        component: instance.proxy,
+        success: (canvasCtx) => {
+          if (disposed) return
+          const c = canvasCtx.getContext('2d')
+          if (c == null) {
+            if (retry < 24) setTimeout(() => { initCanvasMp(retry + 1) }, 80)
+            return
+          }
+          ctx = c
+          mpCanvasCtx = canvasCtx
+          initCanvasMp(retry)
+        },
+        fail: (_err) => {
+          if (retry < 24) setTimeout(() => { initCanvasMp(retry + 1) }, 80)
+        }
+      })
+      return
+    }
+    const rootEl = uni.getElementById<UniElement>(rootId)
+    if (rootEl == null) {
+      if (retry < 24) setTimeout(() => { initCanvasMp(retry + 1) }, 80)
+      return
+    }
+    const p = rootEl.getBoundingClientRectAsync()
+    if (p == null) {
+      if (retry < 24) setTimeout(() => { initCanvasMp(retry + 1) }, 80)
+      return
+    }
+    p.then((rect: DOMRect) => {
+      if (disposed) return
+      if (rect.width <= 0) {
+        if (retry < 24) setTimeout(() => { initCanvasMp(retry + 1) }, 60)
+        return
+      }
+      mpRootLeft = rect.left
+      mpRootTop = rect.top
+      mpRootWidth = rect.width
+      mpRootHeight = rect.height
+      applyLayout(rect.width)
+      if (!setupBacking()) {
+        if (retry < 24) initCanvasMp(retry + 1)
+        return
+      }
+      inited = true
+      render()
+      nextTick(() => {
+        if (disposed || !inited) return
+        if (setupBacking()) render()
+        const p2 = rootEl.getBoundingClientRectAsync()
+        if (p2 != null) {
+          p2.then((r2v: DOMRect) => {
+            if (disposed) return
+            mpRootLeft = r2v.left
+            mpRootTop = r2v.top
+            mpRootWidth = r2v.width
+            mpRootHeight = r2v.height
+          })
+        }
+      })
+    })
+  }
+  // #endif
+
   initCanvas = (retry: number) => {
+    // #ifdef MP-WEIXIN || MP-ALIPAY
+    initCanvasMp(retry)
+    return
+    // #endif
+    // #ifndef MP-WEIXIN || MP-ALIPAY
     if (disposed) return
     const el = uni.getElementById<UniCanvasElement>(canvasId)
     if (el == null) {
@@ -415,6 +565,7 @@
       }
     })
     }, 80)
+    // #endif
   }
 
   // ---------------------------------------------------------------- rAF 动画
@@ -424,9 +575,39 @@
 
   let onFrame: (ts: number) => void = (ts: number) => {}
 
+  /** 请求下一帧：App/Web 用全局 rAF；小程序用 CanvasContext 包装对象的 requestAnimationFrame */
+  const requestFrame = (cb: (ts: number) => void): number => {
+    // #ifdef MP-WEIXIN || MP-ALIPAY
+    const mc = mpCanvasCtx
+    if (mc != null) {
+      const anyCtx = mc as any
+      return anyCtx.requestAnimationFrame(cb) as number
+    }
+    return setTimeout(() => { cb(Date.now()) }, 16) as number
+    // #endif
+    // #ifndef MP-WEIXIN || MP-ALIPAY
+    return requestAnimationFrame(cb)
+    // #endif
+  }
+
+  const cancelFrame = (id: number): void => {
+    // #ifdef MP-WEIXIN || MP-ALIPAY
+    const mc = mpCanvasCtx
+    if (mc != null) {
+      const anyCtx = mc as any
+      anyCtx.cancelAnimationFrame(id)
+      return
+    }
+    clearTimeout(id)
+    // #endif
+    // #ifndef MP-WEIXIN || MP-ALIPAY
+    cancelAnimationFrame(id)
+    // #endif
+  }
+
   const cancelAnim = (): void => {
     if (rafId > 0) {
-      cancelAnimationFrame(rafId)
+      cancelFrame(rafId)
       rafId = 0
     }
   }
@@ -462,7 +643,7 @@
       return
     }
     render()
-    rafId = requestAnimationFrame(onFrame)
+    rafId = requestFrame(onFrame)
   }
 
   /**
@@ -472,7 +653,7 @@
    * - motion=false 或无动画时长时直接画终态。
    */
   const switchTo = (newIndex: number): void => {
-    const items = props.items
+    const items = resolveItems()
     if (items.length <= 0) return
     let target = newIndex
     if (target < 0) target = 0
@@ -500,7 +681,7 @@
     pausedElapsed = 0
     render() // 立即画起点帧
     if (!props.paused) {
-      rafId = requestAnimationFrame(onFrame)
+      rafId = requestFrame(onFrame)
     }
   }
 
@@ -516,7 +697,7 @@
     }
     if (moving && !disposed) {
       animStart = lastTs - pausedElapsed
-      rafId = requestAnimationFrame(onFrame)
+      rafId = requestFrame(onFrame)
     }
     pausedElapsed = 0
   })
@@ -524,10 +705,19 @@
   // ---------------------------------------------------------------- 点击
 
   const onCanvasClick = (event: UniPointerEvent): void => {
+    const items = resolveItems()
+    if (items.length <= 0) return
+    let rectLeft = 0.0
+    let rectTop = 0.0
+    let rectWidth = 0.0
+    // #ifdef MP-WEIXIN || MP-ALIPAY
+    rectLeft = mpRootLeft
+    rectTop = mpRootTop
+    rectWidth = mpRootWidth
+    // #endif
+    // #ifndef MP-WEIXIN || MP-ALIPAY
     const el = uni.getElementById<UniCanvasElement>(canvasId)
     if (el == null) return
-    const items = props.items
-    if (items.length <= 0) return
     // 命中用 root 元素 rect：外层 scaler 的 transform 在 Android 蒸汽模式下不会反映到
     // canvas 自身的 getBoundingClientRect()（实测返回 drawW×drawH），而 root 未变换、
     // 尺寸恒等于视觉尺寸 cssW×cssH，映射稳定。
@@ -537,17 +727,21 @@
       const rr = rootEl.getBoundingClientRect()
       if (rr.width > 0) rect = rr
     }
-    if (rect.width <= 0) return
+    rectLeft = rect.left
+    rectTop = rect.top
+    rectWidth = rect.width
+    // #endif
+    if (rectWidth <= 0) return
 
     // 布局变化（旋转/重排）后顺手把画布尺寸同步回来
-    if (Math.abs(rect.width - cssW) > 1.0) {
-      applyLayout(rect.width)
+    if (Math.abs(rectWidth - cssW) > 1.0) {
+      applyLayout(rectWidth)
       if (setupBacking()) render()
     }
 
-    const scale = rect.width / spec.width
-    let lx = (event.clientX - rect.left) / scale
-    let ly = (event.clientY - rect.top) / scale
+    const scale = rectWidth / spec.width
+    let lx = (event.clientX - rectLeft) / scale
+    let ly = (event.clientY - rectTop) / scale
     // heightScale != 1：把缩放后坐标反算回逻辑坐标（横向绕中心、纵向顶部对齐）
     if (resolvedTheme.heightScale != 1.0) {
       const hs = resolvedTheme.heightScale
@@ -595,7 +789,7 @@
   // ---------------------------------------------------------------- 监听 props
 
   const syncFromProps = (): void => {
-    const items = props.items
+    const items = resolveItems()
     if (items.length <= 0) return
     let idx = findIndexByKey(props.modelValue)
     if (idx < 0) idx = shownIndex
@@ -617,11 +811,15 @@
     }
   })
 
-  watch(() => props.items.length, () => {
+  watch(() => resolveItems().length, () => {
     syncFromProps()
   })
 
   watch(() => props.items, () => {
+    syncFromProps()
+  })
+
+  watch(() => props.locale, () => {
     syncFromProps()
   })
 

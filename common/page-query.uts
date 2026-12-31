@@ -1,0 +1,15 @@
+/**
+ * 跨平台读取页面 onLoad 查询参数：
+ * App/Web 的 OnLoadOptions 提供 getString；小程序端为普通对象，需要索引取值。
+ */
+export function pageQueryString(options: OnLoadOptions, key: string, def: string): string {
+  // #ifdef MP-WEIXIN || MP-ALIPAY
+  const v = options[key]
+  if (v == null) return def
+  if (typeof v == 'string') return v as string
+  return '' + v
+  // #endif
+  // #ifndef MP-WEIXIN || MP-ALIPAY
+  return options.getString(key, def)
+  // #endif
+}

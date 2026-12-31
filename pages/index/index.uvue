@@ -11,7 +11,7 @@
         <view v-if="singleIsLens" class="band" :style="bandASingleStyle"></view>
         <view v-if="singleIsLens" class="band" :style="bandBSingleStyle"></view>
         <view :style="navWrapStyle">
-          <mx-bottom-nav :variant="singleId" v-model="activeX" :motion="motionOn" :theme="singleTheme" :preset="preset" :items="singleItemsOrDefault" />
+          <mx-bottom-nav :variant="singleId" v-model="activeX" :motion="motionOn" :theme="singleTheme" :preset="preset" :items="singleItems" :locale="localeName" />
         </view>
       </view>
       <view class="single-caption">
@@ -63,9 +63,10 @@
    * 款型 id 约定：01 expand · 02 island · 03 line · 04 lens · 05 flip
    *              06 orbit · 07 drawer · 08 spot · 09 split · 10 ink
    */
-  import { MX_NAV_DEFAULT_ITEMS, MXNavItem, MXNavTheme } from '../../uni_modules/dange-mx-bottom-nav/components/mx-bottom-nav/nav-types.uts'
+  import { MX_NAV_DEFAULT_ITEMS, MXNavItem, MXNavTheme, getLocaleNavItems } from '../../uni_modules/dange-mx-bottom-nav/components/mx-bottom-nav/nav-types.uts'
   import { getVariantDisplayName, getVariantNo, getNavSpec } from '../../uni_modules/dange-mx-bottom-nav/components/mx-bottom-nav/nav-registry.uts'
   import MxBottomNav from '../../uni_modules/dange-mx-bottom-nav/components/mx-bottom-nav/mx-bottom-nav.uvue'
+  import { pageQueryString } from '../../common/page-query.uts'
 
   type DemoCard = {
     id: string
@@ -157,8 +158,8 @@
   const singleTheme = ref<MXNavTheme | null>(null)
   // P1B 单项覆盖调试入口：?items=<JSON>（数组，可含 color/activeColor/labelColor/iconSize）
   const singleItems = ref<MXNavItem[] | null>(null)
-  // 未传 items 时回退默认 5 项（显式传 null 会被子组件当成空数组导致崩溃）
-  const singleItemsOrDefault = computed((): MXNavItem[] => singleItems.value != null ? singleItems.value : MX_NAV_DEFAULT_ITEMS)
+  // 多语言调试入口：?locale=en|zh-Hant|ja|ko（仅单款展台；items 未传时生效）
+  const localeName = ref('')
   const preset = ref('light')
   const activeX = ref('home')
   const autoPeriod = ref(0)
@@ -186,7 +187,11 @@
   }
 
   const labelOf = (key: string): string => {
-    const items = MX_NAV_DEFAULT_ITEMS
+    let items: MXNavItem[] = MX_NAV_DEFAULT_ITEMS
+    if (singleMode.value) {
+      if (singleItems.value != null) items = singleItems.value
+      else if (localeName.value.length > 0) items = getLocaleNavItems(localeName.value)
+    }
     for (let i = 0; i < items.length; i++) {
       if (items[i].key == key) return items[i].label
     }
@@ -424,21 +429,25 @@
   })
 
   onLoad((options: OnLoadOptions) => {
-    const variant = options.getString('variant', '')
-    const autoStr = options.getString('auto', '')
+    const variant = pageQueryString(options, 'variant', '')
+    const autoStr = pageQueryString(options, 'auto', '')
     let auto = 0
     if (autoStr.length > 0) {
       const parsed = parseInt(autoStr)
       if (parsed > 0) auto = parsed
     }
-    const active = options.getString('active', '')
-    const motionStr = options.getString('motion', '')
+    const active = pageQueryString(options, 'active', '')
+    const motionStr = pageQueryString(options, 'motion', '')
     if (motionStr == 'false' || motionStr == '0') {
       motionOn.value = false
     } else {
       motionOn.value = true
     }
-    const scrollStr = options.getString('scroll', '')
+    const localeStr = pageQueryString(options, 'locale', '')
+    const langStr = pageQueryString(options, 'lang', '')
+    if (localeStr.length > 0) localeName.value = localeStr
+    else if (langStr.length > 0) localeName.value = langStr
+    const scrollStr = pageQueryString(options, 'scroll', '')
     if (scrollStr.length > 0) {
       const sv = parseInt(scrollStr)
       if (sv > 0) {
@@ -446,7 +455,7 @@
         stNow = sv
       }
     }
-    const themeStr = options.getString('theme', '')
+    const themeStr = pageQueryString(options, 'theme', '')
     if (themeStr.length > 0) {
       try {
         const parsed: MXNavTheme = JSON.parse(themeStr)
@@ -455,11 +464,11 @@
         singleTheme.value = null
       }
     }
-    const presetStr = options.getString('preset', '')
+    const presetStr = pageQueryString(options, 'preset', '')
     if (presetStr == 'dark' || presetStr == 'brand') {
       preset.value = presetStr
     }
-    const itemsStr = options.getString('items', '')
+    const itemsStr = pageQueryString(options, 'items', '')
     if (itemsStr.length > 0) {
       try {
         const parsedItems: MXNavItem[] = JSON.parse(itemsStr)
@@ -481,12 +490,12 @@
       const period = auto > 1 ? auto : 1400
       startAuto(period)
     }
-    const autoScrollStr = options.getString('autoScroll', '')
+    const autoScrollStr = pageQueryString(options, 'autoScroll', '')
     if (autoScrollStr.length > 0) {
       const parsed = parseInt(autoScrollStr)
       if (parsed > 0) startAutoScroll(parsed)
     }
-    console.log('[demo] onLoad variant=' + variant + ' auto=' + auto + ' active=' + active + ' motion=' + motionOn.value + ' single=' + singleMode.value + ' theme=' + themeStr)
+    console.log('[demo] onLoad variant=' + variant + ' auto=' + auto + ' active=' + active + ' motion=' + motionOn.value + ' single=' + singleMode.value + ' theme=' + themeStr + ' locale=' + localeName.value)
   })
 
   onUnload(() => {

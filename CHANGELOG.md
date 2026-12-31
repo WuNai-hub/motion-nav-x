@@ -3,6 +3,13 @@
 本文件记录用户可见的行为变化（[Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格）。
 插件包内的版本记录另见 `uni_modules/dange-mx-bottom-nav/changelog.md`。
 
+## [Unreleased]
+
+### 新增
+- `locale` prop 与内置多语言默认项（`zh-Hans` / `zh-Hant` / `en` / `ja` / `ko`）：未传 `items` 时按 `locale` 切换默认标签，自定义 `items` 仍优先；`items` 未传改为内部解析默认值（不再要求父级传数组）。
+- uni-app x Web（Chromium / Safari）适配验证通过，`package.json` 平台兼容标记 `web.safari/chrome = √`。
+- 适配微信小程序（mp-weixin）并运行验证通过：`package.json` 平台兼容标记 `mp.weixin = √`；新增小程序端 canvas 获取/异步 rect 缓存/帧驱动适配与跨平台页面参数读取工具。
+
 ## [1.0.1] - 2026-12-31
 
 ### 修复

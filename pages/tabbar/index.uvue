@@ -147,6 +147,7 @@
    */
   import { MX_NAV_DEFAULT_ITEMS, MXNavItem, MXNavTheme } from '../../uni_modules/dange-mx-bottom-nav/components/mx-bottom-nav/nav-types.uts'
   import MxBottomNav from '../../uni_modules/dange-mx-bottom-nav/components/mx-bottom-nav/mx-bottom-nav.uvue'
+  import { pageQueryString } from '../../common/page-query.uts'
 
   type HomeRow = { title: string; sub: string; color: string; tag: string }
   type Cell = { name: string; count: string; color: string }
@@ -284,15 +285,15 @@
   })
 
   onLoad((options: OnLoadOptions) => {
-    const variantStr = options.getString('variant', '')
+    const variantStr = pageQueryString(options, 'variant', '')
     if (variantStr.length > 0 && KNOWN_VARIANTS.indexOf(variantStr) >= 0) {
       variant.value = variantStr
     }
-    const presetStr = options.getString('preset', '')
+    const presetStr = pageQueryString(options, 'preset', '')
     if (presetStr == 'dark' || presetStr == 'brand') {
       preset.value = presetStr
     }
-    const themeStr = options.getString('theme', '')
+    const themeStr = pageQueryString(options, 'theme', '')
     if (themeStr.length > 0) {
       try {
         const parsed: MXNavTheme = JSON.parse(themeStr)
@@ -301,14 +302,14 @@
         navTheme.value = null
       }
     }
-    const activeStr = options.getString('active', '')
+    const activeStr = pageQueryString(options, 'active', '')
     if (activeStr.length > 0) {
       const items = MX_NAV_DEFAULT_ITEMS
       for (let i = 0; i < items.length; i++) {
         if (items[i].key == activeStr) activeKey.value = activeStr
       }
     }
-    const autoStr = options.getString('auto', '')
+    const autoStr = pageQueryString(options, 'auto', '')
     if (autoStr.length > 0) {
       const parsed = parseInt(autoStr)
       if (parsed > 0) startAuto(parsed)

@@ -39,7 +39,8 @@
       "permissions": "无"
     },
     "vapor": "√",
-    "npmurl": ""
+    "npmurl": "",
+    "i18n": "√"
   },
   "uni_modules": {
     "dependencies": [],
@@ -47,8 +48,8 @@
       "client": {
         "uni-app-x": {
           "web": {
-            "safari": "-",
-            "chrome": "-"
+            "safari": "√",
+            "chrome": "√"
           },
           "app": {
             "android": {
@@ -62,7 +63,7 @@
             "harmony": "x"
           },
           "mp": {
-            "weixin": "x"
+            "weixin": "√"
           }
         }
       }

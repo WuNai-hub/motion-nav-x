@@ -1,5 +1,11 @@
 # 更新记录
 
+## 未发布
+
+- 新增 `locale` prop 与内置多语言默认项（zh-Hans / zh-Hant / en / ja / ko）；传自定义 `items` 时仍以 `items` 为准
+- 适配 uni-app x Web（Chromium / Safari）并通过验证
+- 适配微信小程序（mp-weixin）并通过运行验证（canvas 2D 上下文、异步 rect 缓存、CanvasContext 帧驱动）
+
 ## 1.0.1（2026-12-31）
 
 - 修复 06 环轨居中（orbit）点击失效：命中边界判断与两端槽位命中中心计算错误

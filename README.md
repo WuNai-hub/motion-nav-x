@@ -83,7 +83,8 @@ cli launch app-ios --project <你的项目路径> \
 | 属性 | 类型 | 默认值 | 说明 |
 |---|---|---|---|
 | `variant` | string | `'expand'` | 款型 id，见下表 |
-| `items` | `MXNavItem[]` | 首页/发现/消息/收藏/我的 | 每项 `{ key, label, icon }`，`icon` 取 `home / discover / message / bookmark / person`；固定 5 项布局 |
+| `items` | `MXNavItem[]` | 首页/发现/消息/收藏/我的 | 每项 `{ key, label, icon }`，`icon` 取 `home / discover / message / bookmark / person`；不传时按 `locale` 取内置语言；固定 5 项布局 |
+| `locale` | string | `''` | 未传 `items` 时的内置多语言标签：`zh-Hans`（默认）/ `zh-Hant` / `en` / `ja` / `ko`；传了自定义 `items` 则以 `items` 的 label 为准 |
 | `modelValue` | string | `''` | 当前选中项的 `key`，配合 `v-model` |
 | `motion` | boolean | `true` | 关闭后切换直接落到终态（无动画） |
 | `paused` | boolean | `false` | 暂停本实例动画（滚动/离屏冻结，恢复后续播） |
@@ -286,7 +287,7 @@ source /tmp/mx-nav-perf/lib.sh; set_debug true; trap 'set_debug false' EXIT
 - **05 翻面** 用 canvas `scaleY` 压缩模拟 rotateX 180°，没有真实三维透视；实现了「压扁成横条再展开换面」的动效。
 - **04 的模糊** 在 iOS 由原生 `backdrop-filter` 层实现（Android 无真模糊，用 canvas 半透明玻璃底），展台背景的斜向光带用两个旋转半透明 view 模拟（视频原背景是更复杂的渐变光带）；透镜高光/厚度用径向+线性渐变叠层模拟。
 - **03 线尾残波、08 光锥弥散晕、10 墨滴颈部** 为近似模型：10 的颈部由沿连线重叠的圆链拼出（平滑收腰，但非 SDF/metaball 融合）；达到预期观感。
-- **性能**：见上方「性能实测」表——模拟器口径二轮终态 iOS 15.9–30.2ms/帧（均值 22.7）、Android 19.3–25.5ms/帧（均值 21.8，≤20ms 目标 blocked，软件渲染所致）；**Android 真机**（REP-AN00）动画帧间隔 15.8–16.6ms 全部跟住 60Hz vsync、janky 2.13%（高清默认 RES_SCALE=1.0）。冷启动首次动画有 1–3s 预热停顿。HarmonyOS / iOS 真机 / Web 未验证。
+- **性能**：见上方「性能实测」表——模拟器口径二轮终态 iOS 15.9–30.2ms/帧（均值 22.7）、Android 19.3–25.5ms/帧（均值 21.8，≤20ms 目标 blocked，软件渲染所致）；**Android 真机**（REP-AN00）动画帧间隔 15.8–16.6ms 全部跟住 60Hz vsync、janky 2.13%（高清默认 RES_SCALE=1.0）。冷启动首次动画有 1–3s 预热停顿。**Web**（Chromium/Safari）与**微信小程序**已适配验证（10 款静止态 + 真实点击 + 主题/多语言 + 重排）；HarmonyOS / iOS 真机未验证，支付宝小程序编译通过待运行验证（详见 `docs/platform-adaptation.md`）。
 - **Canvas 自绘**：文字与图标无读屏语义；默认主题 = 各款现状配色（零回归），可通过 `theme` / `preset` / `items` 覆盖换色（见「主题与自定义」）；标签字体默认 `sans-serif` 中文回退，可用 `fontFamily` 变更但需双端复测居中。
 - 固定 5 项布局（槽位表按 5 项实测）；`items` 少于/多于 5 项会按首尾槽位均分槽位，但 02/05/06/07/09/10 的装饰几何按 5 项设计，建议只传 5 项。
 - 01 的「胶囊右侧槽位右移」与 06 的「环形槽位」各自覆盖了点击命中中心（`nav-registry.uts` → `getNavHitCenters`），其余款直接用槽位中心。

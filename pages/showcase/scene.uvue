@@ -74,6 +74,7 @@
    */
   import { MX_NAV_DEFAULT_ITEMS, MXNavItem } from '../../uni_modules/dange-mx-bottom-nav/components/mx-bottom-nav/nav-types.uts'
   import MxBottomNav from '../../uni_modules/dange-mx-bottom-nav/components/mx-bottom-nav/mx-bottom-nav.uvue'
+  import { pageQueryString } from '../../common/page-query.uts'
 
   type PanelRow = { tag: string; title: string; sub: string }
   type SceneTab = { key: string; label: string; icon: string; title: string; sub: string; rows: PanelRow[] }
@@ -418,11 +419,11 @@
   })
 
   onLoad((options: OnLoadOptions) => {
-    const v = options.getString('variant', '')
+    const v = pageQueryString(options, 'variant', '')
     if (v.length > 0 && KNOWN_VARIANTS.indexOf(v) >= 0) {
       variant.value = v
     }
-    const autoStr = options.getString('auto', '')
+    const autoStr = pageQueryString(options, 'auto', '')
     let auto = 0
     if (autoStr.length > 0) {
       const parsed = parseInt(autoStr)

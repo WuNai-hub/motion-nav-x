@@ -56,6 +56,7 @@
    */
   import { getVariantDisplayName, getVariantNo } from '../../uni_modules/dange-mx-bottom-nav/components/mx-bottom-nav/nav-registry.uts'
   import { MX_NAV_DEFAULT_ITEMS } from '../../uni_modules/dange-mx-bottom-nav/components/mx-bottom-nav/nav-types.uts'
+  import { pageQueryString } from '../../common/page-query.uts'
 
   const winInfo = uni.getWindowInfo()
   const statusBarH = ref(winInfo.statusBarHeight > 0 ? winInfo.statusBarHeight : 0)
@@ -108,8 +109,8 @@
   })
 
   onLoad((options: OnLoadOptions) => {
-    const f = options.getString('from', '')
-    const t = options.getString('tab', '')
+    const f = pageQueryString(options, 'from', '')
+    const t = pageQueryString(options, 'tab', '')
     if (f.length > 0) from.value = f
     if (t.length > 0) tab.value = t
     console.log('[showcase-detail] onLoad from=' + from.value + ' tab=' + tab.value)

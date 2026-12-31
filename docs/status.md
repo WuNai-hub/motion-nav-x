@@ -30,7 +30,7 @@ docs/marketplace/                         发布文案、关键词、高清素�
   - Android 真机（HONOR REP-AN00 / Android 15 / 60Hz）：动画帧间隔 15.8–16.6ms 全部跟住 vsync，`dumpsys gfxinfo` janky **2.13%**、p95 **12ms**。
   - iOS/Android **模拟器**口径：iOS 稳态中位 15.9–30.2ms（均值 22.7），Android 19.3–25.5ms（均值 21.8，「≤20ms」目标在软件渲染下 blocked）。
   - **iOS 真机未测**（本轮暂缓）：2026-12-31 用户明确暂不测 iOS 真机；HBuilderX vapor 标准基座已用免费 Apple ID 重签（`com.wunai.motionnavx`），后续要测可直接部署。
-  - **Android 真机复测（2026-12-31）**：10 款静止态目检通过；10 款动画日志无错误、稳态中位 10.5–10.9ms；10 款点击命中 9 通过，发现并修复 06 orbit 点击失效（PERF-AND-ORBIT-HIT-01）；island 快速连点 / 空白区点击正常；10 款各录屏 + 真实点击 5 槽位逐帧复核（50 次切换）无闪帧、选中态与文案一致。P1/P2 真机排查：页面链路 / 返回键与边缘返回手势 / theme·preset·items·motion·paused·variant 运行时切换 / 键盘 / 前后台 / 字体缩放·深色模式 / 10 款 gfxinfo（janky 0%，p95 5–9ms）/ 冷启动 / 200 连点内存均通过；另发现并修复页面栈首帧导航裁切（PERF-AND-NAV-STACK-SCALE-01）与运行期 renderScale 缩放错乱（PERF-AND-RENDERSCALE-RT-01）。自定义扩展排查：18 个 theme token / preset 优先级 / items 单项矩阵 / 0·1·2·8 项 / 未知图标 / 运行时换主题与 items 均通过，修复 drawer 单项色默认主题不生效、island 选中标签色、paddingX 命中内缩（PERF-CUSTOM-*）。详见 `docs/perf-issues.md`。
+  - **Android 真机复测（2026-12-31）**：10 款静止态目检通过；10 款动画日志无错误、稳态中位 10.5–10.9ms；10 款点击命中 9 通过，发现并修复 06 orbit 点击失效（PERF-AND-ORBIT-HIT-01）；island 快速连点 / 空白区点击正常；10 款各录屏 + 真实点击 5 槽位逐帧复核（50 次切换）无闪帧、选中态与文案一致。P1/P2 真机排查：页面链路 / 返回键与边缘返回手势 / theme·preset·items·motion·paused·variant 运行时切换 / 键盘 / 前后台 / 字体缩放·深色模式 / 10 款 gfxinfo（janky 0%，p95 5–9ms）/ 冷启动 / 200 连点内存均通过；另发现并修复页面栈首帧导航裁切（PERF-AND-NAV-STACK-SCALE-01）与运行期 renderScale 缩放错乱（PERF-AND-RENDERSCALE-RT-01）。自定义扩展排查：18 个 theme token / preset 优先级 / items 单项矩阵 / 0·1·2·8 项 / 未知图标 / 运行时换主题与 items 均通过，修复 drawer 单项色默认主题不生效、island 选中标签色、paddingX 命中内缩（PERF-CUSTOM-*）。详见 `docs/perf-issues.md`。跨平台适配：Web（Chromium/Safari）与微信小程序已通过运行验证，新增 `locale` 多语言（zh-Hans/zh-Hant/en/ja/ko），详见 `docs/platform-adaptation.md`。
 - **适配**：13 档矩阵（iPhone SE/16 Pro/16 Pro Max/iPad mini/iPad Pro 11/13 + Android 小屏/原生/大屏/平板/折叠等效/横屏受限），`docs/screen-adaptation.md`。
 - **合规**：视觉灵感来自 @xiaxia-motion《10种底部导航UI》第 37 期（MIT），README/listing 已致谢；公开材料不含来源痕迹、无设备标识。
 
@@ -69,7 +69,7 @@ source scripts/perf/lib.sh && set_debug true   # 结束前 set_debug false
 - lint 0 诊断；DEBUG 复位；文档同步（`docs/perf-report.md` 数据、`docs/screen-adaptation.md` 档位、`docs/status.md` 状态）。
 
 ## 八、文档索引
-- 总进度：本文档（`docs/status.md`）
+- 总进度：本文档（`docs/status.md`）｜跨平台适配进度：`docs/platform-adaptation.md`
 - 性能：`docs/perf-report.md`（含 §13 真机高清化）｜问题台账：`docs/perf-issues.md`
 - 场景/扩展：`docs/scenarios-and-extensibility.md`｜适配：`docs/screen-adaptation.md`
 - 演示：`docs/tabbar-demo.md`｜视频分镜：`docs/showcase-video.md`｜真机清单：`docs/real-device-checklist.md`

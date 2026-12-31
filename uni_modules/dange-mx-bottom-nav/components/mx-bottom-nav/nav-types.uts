@@ -148,3 +148,47 @@ export const MX_NAV_DEFAULT_ITEMS: MXNavItem[] = [
   makeDefaultItem('bookmark', '收藏', 'bookmark'),
   makeDefaultItem('person', '我的', 'person')
 ]
+
+/** 内置多语言默认项：locale 传空串或未知值回落中文默认 5 项（与 MX_NAV_DEFAULT_ITEMS 完全一致） */
+export const MX_NAV_SUPPORTED_LOCALES: string[] = ['zh-Hans', 'zh-Hant', 'en', 'ja', 'ko']
+
+export function getLocaleNavItems(locale: string): MXNavItem[] {
+  const l = locale.length > 0 ? locale.toLowerCase() : ''
+  if (l == 'en' || l.startsWith('en-') || l.startsWith('en_') || l == 'en-us' || l == 'en-gb') {
+    return [
+      makeDefaultItem('home', 'Home', 'home'),
+      makeDefaultItem('discover', 'Explore', 'discover'),
+      makeDefaultItem('message', 'Chat', 'message'),
+      makeDefaultItem('bookmark', 'Saved', 'bookmark'),
+      makeDefaultItem('person', 'Me', 'person')
+    ]
+  }
+  if (l == 'zh-hant' || l.startsWith('zh-tw') || l.startsWith('zh-hk') || l.startsWith('zh_hant') || l == 'zh-hant-tw' || l == 'zh-hant-hk') {
+    return [
+      makeDefaultItem('home', '首頁', 'home'),
+      makeDefaultItem('discover', '探索', 'discover'),
+      makeDefaultItem('message', '訊息', 'message'),
+      makeDefaultItem('bookmark', '收藏', 'bookmark'),
+      makeDefaultItem('person', '我的', 'person')
+    ]
+  }
+  if (l == 'ja' || l.startsWith('ja-') || l.startsWith('ja_')) {
+    return [
+      makeDefaultItem('home', 'ホーム', 'home'),
+      makeDefaultItem('discover', '探す', 'discover'),
+      makeDefaultItem('message', 'チャット', 'message'),
+      makeDefaultItem('bookmark', '保存', 'bookmark'),
+      makeDefaultItem('person', 'マイ', 'person')
+    ]
+  }
+  if (l == 'ko' || l.startsWith('ko-') || l.startsWith('ko_')) {
+    return [
+      makeDefaultItem('home', '홈', 'home'),
+      makeDefaultItem('discover', '탐색', 'discover'),
+      makeDefaultItem('message', '채팅', 'message'),
+      makeDefaultItem('bookmark', '저장', 'bookmark'),
+      makeDefaultItem('person', '마이', 'person')
+    ]
+  }
+  return MX_NAV_DEFAULT_ITEMS
+}
