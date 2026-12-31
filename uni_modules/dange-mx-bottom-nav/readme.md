@@ -26,7 +26,7 @@ MX Bottom Nav 是一款面向 **uni-app x（蒸汽模式）** 的底部导航组
 | uni-app x · Web（Chrome / Safari） | ✅ 已验证 | uni-app x Web（VDOM）；10 款静止态 + 真实点击 + 场景页 / tabbar + 主题 / 多语言 |
 | uni-app x · 微信小程序 | ✅ 已验证 | 微信开发者工具 2.02 / 基础库 3.18.1；10 款静止态 + 场景页真实点击 + tabbar + `locale` |
 | uni-app x · 支付宝小程序 | ✅ 已验证 | Mini Program Studio 3.11.0 / 基础库 2.10.36；10 款静止态 + 场景页 / tabbar 真实点击 + 多语言 / 主题 |
-| uni-app x · 鸿蒙 HarmonyOS | 未验证（`package.json` 标 `x`） | 本机缺 DevEco Studio 工具链，待环境就绪后验证 |
+| uni-app x · 鸿蒙 HarmonyOS | ✅ 已验证 | DevEco Studio 26.0.1 / HarmonyOS 6.0.0（API 20）2in1 模拟器；10 款静止态 + 场景页 / tabbar 真实点击 + 主题 / 多语言 |
 | 旧版 uni-app（vue/nvue） | 不支持 | 本插件仅面向 uni-app x |
 
 > 详情页应显著位置写明「仅 uni-app x / 蒸汽模式可用」，避免老 uni-app 用户误用。

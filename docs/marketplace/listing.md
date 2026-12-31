@@ -37,7 +37,7 @@ MX Bottom Nav 是面向 **uni-app x（蒸汽模式）** 的底部导航组件：
 | uni-app x · Web（Chrome / Safari） | ✅ 已验证 | uni-app x Web（VDOM）；10 款静止态 + 真实点击 + 场景页 / tabbar + 主题 / 多语言 |
 | uni-app x · 微信小程序 | ✅ 已验证 | 微信开发者工具 2.02 / 基础库 3.18.1；10 款静止态 + 场景页真实点击 + tabbar + `locale` |
 | uni-app x · 支付宝小程序 | ✅ 已验证 | Mini Program Studio 3.11.0 / 基础库 2.10.36；10 款静止态 + 场景页 / tabbar 真实点击 + 多语言 / 主题 |
-| uni-app x · 鸿蒙 HarmonyOS | ❌ 未验证（`package.json` 中标为不支持） | 本机缺 DevEco Studio 工具链，待环境就绪后验证 |
+| uni-app x · 鸿蒙 HarmonyOS | ✅ 已验证（模拟器口径） | DevEco Studio 26.0.1 / HarmonyOS 6.0.0（API 20）2in1 模拟器；10 款静止态 + 场景页 / tabbar 真实点击 + 主题 / 多语言 |
 | 旧版 uni-app（vue / nvue） | ❌ 不支持 | 本插件只面向 uni-app x |
 
 前提条件：
@@ -130,7 +130,7 @@ MX Bottom Nav 是面向 **uni-app x（蒸汽模式）** 的底部导航组件：
 2. **毛玻璃差异**：04 磨砂透镜的真模糊仅在 **iOS（及 Web）** 由原生 `backdrop-filter` 提供；**Android 与小程序回退为 canvas 半透明玻璃底**（无真模糊，其余观感一致），VDOM 模式下同样退化。Android-only 产品请谨慎选择该款。
 3. **性能口径**：**Android 真机**（HONOR REP-AN00 / Android 15 / 60Hz，默认全分辨率 `RES_SCALE=1.0`）动画帧间隔 **15.8–16.6ms/帧全部跟住 60Hz vsync**，`dumpsys gfxinfo` janky **2.13%**、p95 **12ms**；点击链路与底栏隐藏/恢复三段式交互实测通过。**模拟器口径**（历史数据，供横向参考）：iOS 15.9–30.2ms/帧（均值 22.7，`spot` 83.0→28.3）、Android 19.3–25.5ms/帧（均值 21.8，未达「全部 ≤20ms」，受软件渲染限制，故在真机上以跟住 vsync 为准）。低端机可用 `renderScale` prop 降档（如 `:render-scale="0.7"`）。冷启动首次动画有 1–3s 级预热停顿。数据详见 `docs/perf-report.md`。
 4. **读屏语义**：Canvas 自绘的文字与图标**没有读屏语义**，无障碍场景需在组件外层自行补充语义。
-5. **平台适配**：已适配并验证 App（Android / iOS）、uni-app x Web（Chrome / Safari）、微信小程序、支付宝小程序；**HarmonyOS 未验证**（`package.json` 标 `x`）；旧版 uni-app（vue/nvue）不支持。小程序端通过 `uni.createCanvasContextAsync` + 异步 rect 缓存适配，支付宝 `navigateTo` 转场后首次绘制有延时补绘兜底。
+5. **平台适配**：已适配并验证 App（Android / iOS / 鸿蒙）、uni-app x Web（Chrome / Safari）、微信小程序、支付宝小程序；旧版 uni-app（vue/nvue）不支持。小程序端通过 `uni.createCanvasContextAsync` + 异步 rect 缓存适配，支付宝 `navigateTo` 转场后首次绘制有延时补绘兜底；鸿蒙端补偿 2in1 自由窗口标题栏导致的点击偏移（全屏设备不触发）。
 6. 其他已知近似：五枚图标为手绘矢量，细节比例按各款做了适配（~1–3px 级差异）；05 翻面用 scaleY 模拟 180°、无真实 3D；03 残波、08 光锥晕、10 墨滴颈部为近似模型；标签字体默认 `sans-serif` 中文回退，改 `fontFamily` 需双端复测居中。
 
 ## 八、致谢

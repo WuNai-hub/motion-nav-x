@@ -768,9 +768,23 @@
       if (setupBacking()) render()
     }
 
+    // #ifdef APP-HARMONY
+    // 鸿蒙自由窗口（2in1/PC 窗口模式）下系统标题栏（Decor，默认约 37vp）不在页面坐标系内，
+    // 但指针事件的 clientY 从窗口外沿（含标题栏）起算，直接减元素 rect 会整体下偏一个标题栏高度。
+    // 仅在无状态栏/底部安全区（窗口模式）且差值落在 Decor 高度范围（37~112vp）时扣除。
+    let pointerY = event.clientY
+    const hwi = uni.getWindowInfo()
+    const deckTop = hwi.screenHeight - hwi.windowHeight
+    if (hwi.statusBarHeight <= 0 && hwi.windowTop <= 0 && hwi.windowBottom <= 0 && deckTop > 0 && deckTop <= 112) {
+      pointerY = event.clientY - deckTop
+    }
+    // #endif
+    // #ifndef APP-HARMONY
+    const pointerY = event.clientY
+    // #endif
     const scale = rectWidth / spec.width
     let lx = (event.clientX - rectLeft) / scale
-    let ly = (event.clientY - rectTop) / scale
+    let ly = (pointerY - rectTop) / scale
     // heightScale != 1：把缩放后坐标反算回逻辑坐标（横向绕中心、纵向顶部对齐）
     if (resolvedTheme.heightScale != 1.0) {
       const hs = resolvedTheme.heightScale

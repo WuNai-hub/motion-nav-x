@@ -11,7 +11,7 @@
 | **Web（uni-app x Web · VDOM）** | ✅ HBuilderX 5.39 编译通过 | **Chromium（Edge / agent-browser）**：10 款静止态 + 10 款真实鼠标点击（发现/我的）+ 10 款 **showcase 场景页真实使用**（底栏覆盖真实内容面板，点槽位切换「当前：发现/我的」）+ 动画、theme/preset/items 组合、`heightScale`/`paddingX`、viewport 390↔900 重排、tabbar 5 槽、showcase 列表→场景 navigateTo 全通过，0 console error；**Safari**：island 渲染与真实点击通过 | **已支持**（`package.json` web.safari/chrome 已标 `√`） |
 | **微信小程序（mp-weixin）** | ✅ 编译通过 | **运行验证通过（微信开发者工具 2.02 / 基础库 3.18.1，390×844）**：10 款静止态 + 10 款单页真实坐标点击（发现/我的）全部通过；**10 款 showcase 场景页真实使用**（真实标题/内容面板 + 底部导航，点槽位内容面板切换、状态行「当前：发现 / 我的」、底栏选中态同步）全部通过；场景页 CTA→详情页（底栏隐藏）→返回恢复已验；tabbar 页渲染通过；`locale=en` 通过；console 0 error | **已支持**（`package.json` mp.weixin 已标 `√`） |
 | **支付宝小程序（mp-alipay）** | ✅ 编译通过（5 页 + 组件） | **运行验证通过（Mini Program Studio 3.11.0 / 基础库 2.10.36，iPhone 13 390×753）**：总览页 10 款静止态上滑逐款通过；真实点击：expand 总览 hero（发现）、tabbar 页 island 5 槽全部、场景页 expand（发现/消息）、island（收藏）、lens（消息，玻璃放大镜）、drawer（发现）、split（发现）、ink（收藏）、orbit tabbar（收藏）；场景页 CTA→详情页（底栏隐藏）→返回恢复；locale（en/ja）、preset=brand、theme JSON、页面参数（variant/active）通过；console 0 error | **已支持**（`package.json` mp.alipay 已标 `√`） |
-| 鸿蒙（app-harmony） | **阻塞**：HBuilderX 已安装「鸿蒙真机运行」插件，`cli launch app-harmony` 提示「未检测到鸿蒙工具链，请设置 DevEco Studio 路径」；本机无 DevEco / hvigorw / ohpm / hdc | 未验证 | 待环境 |
+| **鸿蒙（app-harmony）** | ✅ 编译通过（HBuilderX 5.39 + DevEco Studio 26.0.1.470，HarmonyOS 26.0.1 SDK / API 26；生成 hap） | **运行验证通过（DevEco 2in1 模拟器 Huawei_2in1，HarmonyOS 6.0.0 / API 20，窗口 388×800vp）**：总览页 10 款静止态逐款通过；showcase 场景页 10 款进入即渲染 + 真实点击槽位切换（expand/island/line/lens/flip/orbit/drawer/spot/split/ink，orbit 环上图标点击重排）；场景页 CTA→详情页→返回通过；tabbar 页 island 5 槽逐一点击（发现/消息/收藏/我的/首页）；`preset=brand`、`theme` JSON、`locale=en` 通过 | **已支持**（`package.json` harmony 标 `√`） |
 | 经典 uni-app（Vue2/3） | 不适用（`.uvue`/UTS 为 uni-app x 专属） | — | 需单独 JS 移植版，待确认范围 |
 | 多语言 | — | 新增 `locale` prop + `getLocaleNavItems()`，内置 `zh-Hans / zh-Hant / en / ja / ko` 默认标签；Web（4 语言切换 + 点击 + 自定义 items 优先）与 Android 真机（en/默认）验证通过 | **已支持** |
 
@@ -53,13 +53,22 @@
   - 多语言 / 主题：`?variant=island&locale=en`（Home）、`?variant=expand&locale=ja`（ホーム）通过；`?variant=island&preset=brand`（品牌蓝选中态）、`?variant=expand&theme={"activeColor":"#e0574b"}`（选中胶囊变红）通过；页面参数读取走 `pageQueryString()`（`options` 为普通对象）。
   - 调试器 Console 全程 0 error（仅业务日志）；临时编译目录在 `/tmp`，测试未写入仓库。
 
-### 鸿蒙（工具链阻塞）
-- HBuilderX 5.39 已安装 `launcher-harmony`（鸿蒙真机运行）插件，但本机无 DevEco Studio（也无 hvigorw / ohpm / hdc），`cli launch app-harmony` 在工具链检测阶段即停止（「未检测到鸿蒙工具链，请设置 DevEco Studio 路径」），无法编译/运行。
-- 待环境就绪：安装 DevEco Studio → HBuilderX「偏好设置→运行配置」设置鸿蒙开发者工具路径 → 创建/连接 HarmonyOS 模拟器或真机 → `cli launch app-harmony --project <工程> --deviceId <设备>` 验证（重点：canvas 2D `getContext`、`getBoundingClientRect/offsetWidth`、rAF、`setTransform`、`onResize`、lens 原生模糊回退、场景页/tabbar 真实场景与 10 款点击）。
-- 代码层面：Harmony 走 App（非 MP）分支，与 Android/iOS 共用 UTS/Canvas API；暂未发现需平台特判的编译期问题，但未实际编译，不能视为已支持。
+## 鸿蒙 HarmonyOS 适配记录（2027-01-01）
+
+- 环境：HBuilderX 5.39 + DevEco Studio 26.0.1.470（HarmonyOS 26.0.1 SDK / API 26），`/Applications/DevEco-Studio.app` 为默认路径即可被 HBuilderX 识别；模拟器在 DevEco Device Manager 创建（Huawei_2in1，HarmonyOS 6.0.0 / API 20，系统镜像 pc_all_arm），`hdc list targets` 可见 `127.0.0.1:5555`，`cli launch app-harmony --project <工程> --deviceId 127.0.0.1:5555` 编译、安装、启动通过（未签名 hap，模拟器可运行）。
+- 首次运行暴露的问题与处理：
+  1. **图标全部不显示、椭圆装饰画到画布左上角**：鸿蒙画布在 `stroke()/fill()` 时才应用当前变换（路径不按构建时的 CTM 烘焙），而图标绘制是「save → translate/scale → 建路径 → restore → stroke/fill」，restore 后路径被按单位矩阵画到原点。修复：`nav-icons.uts` 改为在同一缩放下完成描边/填充（`lineWidth = strokeWidth / s` 抵消缩放，视觉宽度与原先一致），discover 圆环与人形肩部改用三次贝塞尔近似椭圆（不再依赖非等比缩放）；`nav-island.uts` 的 `fillEllipse` 的 `fill` 移入变换内。
+  2. **点击命中整体下偏**：鸿蒙自由窗口（2in1/PC 窗口模式）下有系统标题栏（Decor，默认 37vp），`event.clientY` 从窗口外沿（含标题栏）起算，而元素 `getBoundingClientRect()` 以页面内容区为原点，命中坐标整体下偏一个标题栏高度。修复：`onCanvasClick` 在 `#ifdef APP-HARMONY` 下当 `statusBarHeight/windowTop/windowBottom` 均为 0（窗口模式）且 `screenHeight - windowHeight` 落在 1–112vp 时从 `clientY` 中扣除该值；全屏手机端不触发补偿。
+- 验证记录（真实点击，`hdc shell uitest uiInput click/swipe` + `snapshot_display` 全分辨率截图）：
+  - 总览页：上滑逐款核对 10 款静止态（expand / island / line / lens / flip / orbit / drawer / spot / split / ink）渲染正确。
+  - showcase 场景页（列表 → 场景，`navigateTo`）：10 款进入即渲染；逐款点击槽位「消息」正确切换（expand/island/line/lens/flip/drawer/spot/split/ink），orbit 点击环上「我的」选中并重排；场景页 CTA → 详情页（覆盖、无底栏）→ 返回场景页恢复。
+  - tabbar 演示页：island 5 槽依次点击（发现 #2 → 消息 #3 → 收藏 #4 → 我的 #5 → 首页 #1），顶栏标题与内容面板同步。
+  - 主题/多语言：tabbar 页 `preset=brand`（品牌色选中态）、`theme={"activeColor":"#e0574b"}`（选中胶囊变红）通过；临时把 tabbar 页改为 `locale="en"` 验证英文默认标签（Home）渲染通过（仅临时副本，未提交）。
+  - 备注：`cli launch app-harmony --pageQuery` 在入口页为 `pages/index/index` 时不会带参数（编译器 `entryPageQuery` 仅在目标页非默认入口时生成），调试带参页面可用 `pages.json` 的 `condition` 或非入口页路径；验证后临时 `condition` 未写入仓库。
+  - 未覆盖：HarmonyOS 真机 / 手机形态模拟器（本次只有 2in1 窗口形态模拟器），lens 真模糊在鸿蒙上不启用（同 Android 走半透明玻璃底）。
 
 ## 下一步
 
-1. 鸿蒙：安装 DevEco Studio 并配置路径/设备后编译验证（当前阻塞，未标记支持）。
+1. 鸿蒙真机/手机模拟器（可选）：在 HarmonyOS 手机设备上复测 10 款与场景页/tabbar 点击（当前以 2in1 模拟器验证）。
 2. 多语言（已落地基础能力）：`locale` prop + 示例页 `?locale=` / `?lang=` 调试入口；可按需补充更多语言。
 3. 支付宝真机（可选）：在支付宝真机上复测场景页 / tabbar 与长按/快速连点等交互细节。

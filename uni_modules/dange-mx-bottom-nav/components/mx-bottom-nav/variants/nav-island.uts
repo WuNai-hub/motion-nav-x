@@ -398,7 +398,7 @@ function drawBarShadow(ctx: CanvasRenderingContext2D, theme: ResolvedTheme): voi
   }
 }
 
-/** 椭圆填充（弧线路径在缩放变换下烘焙后 restore 再 fill） */
+/** 椭圆填充（在缩放变换内完成 fill：兼容鸿蒙画布在 fill 时才应用变换的行为） */
 function fillEllipse(ctx: CanvasRenderingContext2D, cx: number, cy: number, rx: number, ry: number, color: string): void {
   if (rx <= 0 || ry <= 0) return
   ctx.save()
@@ -406,9 +406,9 @@ function fillEllipse(ctx: CanvasRenderingContext2D, cx: number, cy: number, rx: 
   ctx.scale(1.0, ry / rx)
   ctx.beginPath()
   ctx.arc(0, 0, rx, 0, Math.PI * 2, false)
-  ctx.restore()
   ctx.fillStyle = color
   ctx.fill()
+  ctx.restore()
 }
 
 /**

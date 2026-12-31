@@ -7,6 +7,7 @@
 - 适配微信小程序（mp-weixin）并通过运行验证（canvas 2D 上下文、异步 rect 缓存、CanvasContext 帧驱动）
 - 小程序帧驱动加固：rAF 异常自动回退 setTimeout，缺失时间戳时使用 Date.now()
 - 适配支付宝小程序（mp-alipay）并通过运行验证：`navigateTo` 转场后延时补绘兜底、canvas tap 改由透明 view 接管
+- 适配鸿蒙（app-harmony）并通过运行验证：图标/椭圆改为在变换内上色（兼容鸿蒙画布），补偿 2in1 窗口标题栏导致的点击偏移
 
 ## 1.0.1（2026-12-31）
 

@@ -11,6 +11,7 @@
 - 适配微信小程序（mp-weixin）并运行验证通过：`package.json` 平台兼容标记 `mp.weixin = √`；新增小程序端 canvas 获取/异步 rect 缓存/帧驱动适配与跨平台页面参数读取工具。
 - 小程序 rAF 加固：canvas rAF 不可用时自动回退 setTimeout，并保护缺失时间戳。
 - 适配支付宝小程序（mp-alipay）并运行验证通过：`package.json` 平台兼容标记 `mp.alipay = √`；`navigateTo` 进入新页面时转场期间的首帧绘制会被丢弃，增加转场后延时补绘兜底；支付宝 canvas `tap` 事件缺少 `detail` 导致运行时归一化报错，改为 `MP-ALIPAY` 下底层透明 view 接管点击。
+- 适配鸿蒙（app-harmony）并运行验证通过：`package.json` 平台兼容标记 `harmony = √`；修复鸿蒙画布在 `restore` 后才应用变换导致图标不显示的问题（图标/椭圆改为在变换内上色）；修复 2in1 自由窗口下指针 `clientY` 含系统标题栏导致的点击整体下偏。
 
 ## [1.0.1] - 2026-12-31
 

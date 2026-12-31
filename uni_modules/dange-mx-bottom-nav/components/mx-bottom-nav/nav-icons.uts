@@ -99,30 +99,37 @@ export function drawNavIcon(ctx: CanvasRenderingContext2D, name: string, cx: num
   ctx.strokeStyle = color
   ctx.fillStyle = color
 
-  // 进入单位坐标建路径（路径在命令加入时按当时 CTM 烘焙，restore 后仍是同一路径）
+  // 进入单位坐标建路径，并在同一变换状态下完成上色：
+  // 部分平台（鸿蒙）在 stroke/fill 时才应用当前变换，若先 restore 再上色，路径会落到画布原点，
+  // 因此这里把描边/填充放在缩放变换内完成；lineWidth 除以 s 抵消缩放，视觉宽度与原先一致。
   const beginUnit = (): void => {
     ctx.save()
     ctx.translate(ox, oy)
     ctx.scale(s, s)
+    ctx.lineWidth = strokeWidth / s
     ctx.beginPath()
   }
-  const endUnit = (): void => {
+  const endUnitStroke = (): void => {
+    ctx.stroke()
+    ctx.restore()
+  }
+  const endUnitFill = (): void => {
+    ctx.fill()
     ctx.restore()
   }
 
   if (name == 'discover') {
-    // 圆环（略扁椭圆：在局部坐标里 scale(1, RY/RX) 后 arc；不能用 ellipse）
-    ctx.save()
-    ctx.translate(ox, oy)
-    ctx.scale(s, s)
-    ctx.save()
-    ctx.translate(50.0, 50.0)
-    ctx.scale(1.0, DISCOVER_RY / DISCOVER_RX)
-    ctx.beginPath()
-    ctx.arc(0, 0, DISCOVER_RX, 0, Math.PI * 2, false)
-    ctx.restore()
-    ctx.restore()
-    ctx.stroke()
+    // 圆环（略扁椭圆 rx=DISCOVER_RX, ry=DISCOVER_RY：四段三次贝塞尔近似，避免依赖非等比缩放变换）
+    const dkx = DISCOVER_RX * 0.5522847498307936
+    const dky = DISCOVER_RY * 0.5522847498307936
+    beginUnit()
+    ctx.moveTo(50.0 + DISCOVER_RX, 50.0)
+    ctx.bezierCurveTo(50.0 + DISCOVER_RX, 50.0 + dky, 50.0 + dkx, 50.0 + DISCOVER_RY, 50.0, 50.0 + DISCOVER_RY)
+    ctx.bezierCurveTo(50.0 - dkx, 50.0 + DISCOVER_RY, 50.0 - DISCOVER_RX, 50.0 + dky, 50.0 - DISCOVER_RX, 50.0)
+    ctx.bezierCurveTo(50.0 - DISCOVER_RX, 50.0 - dky, 50.0 - dkx, 50.0 - DISCOVER_RY, 50.0, 50.0 - DISCOVER_RY)
+    ctx.bezierCurveTo(50.0 + dkx, 50.0 - DISCOVER_RY, 50.0 + DISCOVER_RX, 50.0 - dky, 50.0 + DISCOVER_RX, 50.0)
+    ctx.closePath()
+    endUnitStroke()
 
     // 叶形/菱形指针（实心，长轴左上→右下）
     // 预期观感 01 的指针实测是四角圆润的菱形（顶点左上(27.9,32) · 右上(59.7,42.1) · 右下(73.6,68) · 左下(38.4,58.8)），
@@ -134,8 +141,7 @@ export function drawNavIcon(ctx: CanvasRenderingContext2D, name: string, cx: num
     ctx.quadraticCurveTo(73.6, 68.0, 56.0, 63.4)
     ctx.quadraticCurveTo(38.4, 58.8, 33.15, 45.4)
     ctx.closePath()
-    endUnit()
-    ctx.fill()
+    endUnitFill()
     return
   }
 
@@ -157,31 +163,18 @@ export function drawNavIcon(ctx: CanvasRenderingContext2D, name: string, cx: num
     ctx.lineTo(5.5, 18.5)
     ctx.quadraticCurveTo(5.5, 5.5, 18.5, 5.5)
     ctx.closePath()
-    endUnit()
-    ctx.stroke()
+    endUnitStroke()
 
     // 三个实心圆点
-    ctx.save()
-    ctx.translate(ox, oy)
-    ctx.scale(s, s)
-    ctx.beginPath()
+    beginUnit()
     ctx.arc(27.0, 40.5, 5.0, 0, Math.PI * 2, false)
-    ctx.restore()
-    ctx.fill()
-    ctx.save()
-    ctx.translate(ox, oy)
-    ctx.scale(s, s)
-    ctx.beginPath()
+    endUnitFill()
+    beginUnit()
     ctx.arc(47.5, 40.5, 5.0, 0, Math.PI * 2, false)
-    ctx.restore()
-    ctx.fill()
-    ctx.save()
-    ctx.translate(ox, oy)
-    ctx.scale(s, s)
-    ctx.beginPath()
+    endUnitFill()
+    beginUnit()
     ctx.arc(68.0, 40.5, 5.0, 0, Math.PI * 2, false)
-    ctx.restore()
-    ctx.fill()
+    endUnitFill()
     return
   }
 
@@ -196,14 +189,12 @@ export function drawNavIcon(ctx: CanvasRenderingContext2D, name: string, cx: num
     ctx.lineTo(94.0, 109.0)
     ctx.lineTo(50.0, 83.0)
     ctx.closePath()
-    endUnit()
-    ctx.stroke()
+    endUnitStroke()
     if (BOOKMARK_TOP_LINE) {
       beginUnit()
       ctx.moveTo(29.0, 33.5)
       ctx.lineTo(71.0, 33.5)
-      endUnit()
-      ctx.stroke()
+      endUnitStroke()
     }
     return
   }
@@ -212,19 +203,17 @@ export function drawNavIcon(ctx: CanvasRenderingContext2D, name: string, cx: num
     // 头：圆环
     beginUnit()
     ctx.arc(50.0, 30.0, 24.0, 0, Math.PI * 2, false)
-    endUnit()
-    ctx.stroke()
+    endUnitStroke()
     // 肩：半椭圆穹顶 + 底边直线（底角由 round join 自然圆化）
+    // 穹顶 rx=44, ry=32 用两段三次贝塞尔近似（上半椭圆，从左到右），避免依赖非等比缩放变换
+    const pkx = 44.0 * 0.5522847498307936
+    const pky = 32.0 * 0.5522847498307936
     beginUnit()
     ctx.moveTo(6.0, 102.0)
-    ctx.save()
-    ctx.translate(50.0, 102.0)
-    ctx.scale(1.0, 32.0 / 44.0)
-    ctx.arc(0, 0, 44.0, Math.PI, Math.PI * 2.0, false)
-    ctx.restore()
+    ctx.bezierCurveTo(6.0, 102.0 - pky, 50.0 - pkx, 70.0, 50.0, 70.0)
+    ctx.bezierCurveTo(50.0 + pkx, 70.0, 94.0, 102.0 - pky, 94.0, 102.0)
     ctx.closePath()
-    endUnit()
-    ctx.stroke()
+    endUnitStroke()
     return
   }
 
@@ -241,8 +230,7 @@ export function drawNavIcon(ctx: CanvasRenderingContext2D, name: string, cx: num
     ctx.lineTo(6.0, 57.0)
     ctx.quadraticCurveTo(6.0, 48.0, 13.0, 41.5)
     ctx.closePath()
-    endUnit()
-    ctx.stroke()
+    endUnitStroke()
     // 门：n 形拱（与底边共用底线）
     beginUnit()
     ctx.moveTo(38.0, 92.0)
@@ -251,16 +239,14 @@ export function drawNavIcon(ctx: CanvasRenderingContext2D, name: string, cx: num
     ctx.lineTo(56.0, 63.0)
     ctx.quadraticCurveTo(62.0, 63.0, 62.0, 69.0)
     ctx.lineTo(62.0, 92.0)
-    endUnit()
-    ctx.stroke()
+    endUnitStroke()
     return
   }
 
   // 未知图标兜底：圆角方框（不崩）
   beginUnit()
   ctx.arc(50.0, 50.0, 38.0, 0, Math.PI * 2, false)
-  endUnit()
-  ctx.stroke()
+  endUnitStroke()
 }
 
 /**
@@ -284,6 +270,7 @@ export function drawNavBookmarkTopLine(ctx: CanvasRenderingContext2D, cx: number
   ctx.save()
   ctx.translate(ox, oy)
   ctx.scale(s, s)
+  ctx.lineWidth = strokeWidth / s
   ctx.beginPath()
   ctx.moveTo(6.0, 109.0)
   ctx.lineTo(6.0, 17.0)
@@ -293,15 +280,16 @@ export function drawNavBookmarkTopLine(ctx: CanvasRenderingContext2D, cx: number
   ctx.lineTo(94.0, 109.0)
   ctx.lineTo(50.0, 83.0)
   ctx.closePath()
-  ctx.restore()
   ctx.stroke()
+  ctx.restore()
 
   ctx.save()
   ctx.translate(ox, oy)
   ctx.scale(s, s)
+  ctx.lineWidth = strokeWidth / s
   ctx.beginPath()
   ctx.moveTo(29.0, 33.5)
   ctx.lineTo(71.0, 33.5)
-  ctx.restore()
   ctx.stroke()
+  ctx.restore()
 }
