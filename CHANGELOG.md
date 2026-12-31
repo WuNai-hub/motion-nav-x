@@ -3,6 +3,13 @@
 本文件记录用户可见的行为变化（[Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格）。
 插件包内的版本记录另见 `uni_modules/dange-mx-bottom-nav/changelog.md`。
 
+## [Unreleased]
+
+### 修复
+- 06 环轨居中（orbit）真机点击失效：命中边界判断在槽位序列非升序时恒为越界，且 `|偏移|=2` 的命中中心计算错误；已修正并通过 Android 真机回归。
+- `navigateTo` 进入整页宽底栏页面（如 showcase/scene）时首帧导航按估算宽度放大并右侧裁切：初始化布局稳定后补设 backing 并重绘一帧。
+- 运行期切换 `renderScale` 后缩放错乱（旧 transform 未更新）：延迟补一次样式并重建 backing / 重绘。
+
 ## [1.0.0] - 2026-12-28
 
 ### 新增

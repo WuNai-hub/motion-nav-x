@@ -1,5 +1,11 @@
 # 更新记录
 
+## 未发布
+
+- 修复 06 环轨居中（orbit）点击失效：命中边界判断在槽位序列非升序时恒为越界，且 `|偏移|=2` 的命中中心计算错误
+- 修复页面栈进入整页宽底栏页面首帧导航放大裁切
+- 修复运行期切换 `renderScale` 后缩放错乱
+
 ## 1.0.0（2026-12-29）
 
 - 首版：10 款 canvas 自绘底部导航 variant（expand / island / line / lens / flip / orbit / drawer / spot / split / ink），零图片、零三方依赖

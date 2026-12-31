@@ -1,6 +1,6 @@
 # 项目进度与接手说明（motion-nav-x）
 
-> 用途：给接手的智能体/协作者快速对齐。最近更新：2026-12-30。
+> 用途：给接手的智能体/协作者快速对齐。最近更新：2026-12-31。
 
 ## 一、这是什么
 - **motion-nav-x**：uni-app x（蒸汽模式，`vapor:true`，HBuilderX 5.39）的 **canvas 自绘底部导航插件**，10 款动效 variant。
@@ -29,12 +29,13 @@ docs/marketplace/                         发布文案、关键词、高清素�
 - **性能**：
   - Android 真机（HONOR REP-AN00 / Android 15 / 60Hz）：动画帧间隔 15.8–16.6ms 全部跟住 vsync，`dumpsys gfxinfo` janky **2.13%**、p95 **12ms**。
   - iOS/Android **模拟器**口径：iOS 稳态中位 15.9–30.2ms（均值 22.7），Android 19.3–25.5ms（均值 21.8，「≤20ms」目标在软件渲染下 blocked）。
-  - **iOS 真机未测**（唯一缺口）：设备连接/信任已就绪，缺签名基座。
+  - **iOS 真机未测**（本轮暂缓）：2026-12-31 用户明确暂不测 iOS 真机；HBuilderX vapor 标准基座已用免费 Apple ID 重签（`com.wunai.motionnavx`），后续要测可直接部署。
+  - **Android 真机复测（2026-12-31）**：10 款静止态目检通过；10 款动画日志无错误、稳态中位 10.5–10.9ms；10 款点击命中 9 通过，发现并修复 06 orbit 点击失效（PERF-AND-ORBIT-HIT-01）；island 快速连点 / 空白区点击正常；10 款各录屏 + 真实点击 5 槽位逐帧复核（50 次切换）无闪帧、选中态与文案一致。P1/P2 真机排查：页面链路 / 返回键与边缘返回手势 / theme·preset·items·motion·paused·variant 运行时切换 / 键盘 / 前后台 / 字体缩放·深色模式 / 10 款 gfxinfo（janky 0%，p95 5–9ms）/ 冷启动 / 200 连点内存均通过；另发现并修复页面栈首帧导航裁切（PERF-AND-NAV-STACK-SCALE-01）与运行期 renderScale 缩放错乱（PERF-AND-RENDERSCALE-RT-01）。详见 `docs/perf-issues.md`。
 - **适配**：13 档矩阵（iPhone SE/16 Pro/16 Pro Max/iPad mini/iPad Pro 11/13 + Android 小屏/原生/大屏/平板/折叠等效/横屏受限），`docs/screen-adaptation.md`。
 - **合规**：视觉灵感来自 @xiaxia-motion《10种底部导航UI》第 37 期（MIT），README/listing 已致谢；公开材料不含来源痕迹、无设备标识。
 
 ## 四、待办（按优先级）
-1. **iOS 真机测评**（用户 iPhone 15 已连接/信任）：需先用**免费 Apple ID** 完成签名——
+1. **iOS 真机测评（暂缓：2026-12-31 用户明确本轮不测；签名基座已备好，后续可继续）**：需先用**免费 Apple ID** 完成签名——
    - 方式 A：HBuilderX「运行项目→iOS 设备」窗口选「使用标准基座运行」→「使用 Apple 证书签名」→ 登录 Apple ID 生成证书/描述文件；
    - 方式 B：菜单「发行→制作自定义调试基座」，再在运行窗口选择该基座。
    - 完成后执行：部署（`cli launch app-ios --deviceId <UDID>`，不加 `--iosTarget simulator`）→ 渲染/切换链路（`?auto=1200` 驱动）→ island/line/flip/spot/ink 帧耗时 → 回填 `docs/perf-report.md` §12.5/§12.6 → 提交推送。

@@ -108,6 +108,9 @@
 
   let resScale: number = resolveRenderScale(props.renderScale)
   let resInv: number = Math.round((1 / resScale) * 10000) / 10000
+  // 运行期改 renderScale 时 Android 蒸汽模式不会在首次样式更新中应用新的 transform，
+  // 延迟补一次样式（末尾加空格强制触发样式补丁）后再重设 backing 与重绘。
+  let scalerNonce = false
 
   let ctx: CanvasRenderingContext2D | null = null
   let cssW = 0
@@ -130,7 +133,7 @@
 
   // 外层包装层：布局框为 drawW×drawH，用 transform 放大 1/resScale 倍回视觉尺寸
   const buildScalerStyle = (): string => {
-    return 'width: ' + pxStr(drawW) + '; height: ' + pxStr(drawH) + '; transform: scale(' + resInv + '); transform-origin: left top;'
+    return 'width: ' + pxStr(drawW) + '; height: ' + pxStr(drawH) + '; transform: scale(' + resInv + '); transform-origin: left top;' + (scalerNonce ? ' ' : '')
   }
 
   const buildGlassStyle = (scale: number): string => {
@@ -398,8 +401,10 @@
       const dh = r2(cssH * resScale)
       if (rw > 0 && (Math.abs(rw - cssW) > 0.5 || Math.abs(oh - dh) > 1.0)) {
         applyLayout(rw)
-        if (setupBacking()) render()
       }
+      // 蒸汽模式页面栈进入（navigateTo）时，首帧 canvas 可能仍按进入前的估算宽度建立绘制表面，
+      // 布局样式生效后需重设一次 backing 并补绘，否则导航条会被按宽度比放大并在右侧裁切。
+      if (setupBacking()) render()
       if (firstLog && DEBUG_LOG) {
         firstLog = false
         const el3 = uni.getElementById<UniCanvasElement>(canvasId)
@@ -556,13 +561,20 @@
     const centers = getNavHitCenters(props.variant, spec, items.length, shownIndex)
     if (centers.length <= 0) return
     // 只在槽位覆盖范围内响应（首尾槽外侧各半格；paddingX 同步内缩）
+    // 注意：centers 按 item 下标返回，06 环轨居中会随选中重排、序列非升序，必须取最小/最大边界
+    let minCenter = centers[0]
+    let maxCenter = centers[0]
+    for (let i = 1; i < centers.length; i++) {
+      if (centers[i] < minCenter) minCenter = centers[i]
+      if (centers[i] > maxCenter) maxCenter = centers[i]
+    }
     let halfGap = 60.0
     if (centers.length > 1) {
-      halfGap = Math.abs(centers[centers.length - 1] - centers[0]) / (2.0 * (centers.length - 1))
+      halfGap = (maxCenter - minCenter) / (2.0 * (centers.length - 1))
     }
     halfGap = halfGap - padX
     if (halfGap < 0.0) halfGap = 0.0
-    if (lx < centers[0] - halfGap || lx > centers[centers.length - 1] + halfGap) return
+    if (lx < minCenter - halfGap || lx > maxCenter + halfGap) return
 
     let best = -1
     let bestDist = 1e9
@@ -652,6 +664,12 @@
         applyLayout(w)
         if (setupBacking()) {
           render()
+          setTimeout(() => {
+            if (disposed) return
+            scalerNonce = !scalerNonce
+            applyLayout(cssW)
+            if (setupBacking()) render()
+          }, 120)
           return
         }
       }

@@ -361,6 +361,27 @@
 - 真机 5 款抽样动画均以 ≤16.6ms 的帧间隔跟住 60Hz vsync，未见超预算间隔；模拟器口径的性能缺口主要由软件渲染造成。
 - 文档与代码无变更（仅新增本节与证据图 / README 一行）；全量 21 个 `.uts/.uvue` `cli lsp lint` 0 诊断；交付态 `DEBUG_PERF=false`、`DEBUG_LOG=false`。
 
+### 12.7 Android 真机全量 gfxinfo（2026-12-31，RES_SCALE=1.0）
+
+- 设备/口径：HONOR REP-AN00 / Android 15，当前活动显示模式 90Hz；`variant=<id>&auto=1200`，启动稳定后 `dumpsys gfxinfo io.dcloud.uniappx reset`，采集 10s。
+- 结果（10 款全部 Janky 0.00%；legacy 仅 island 4 帧 1.71%、spot 1 帧 0.37%）：
+
+| 款 | 渲染帧数 | Janky | Janky(legacy) | p95 | p99 |
+|---|---|---|---|---|---|
+| expand | 318 | 0 (0.00%) | 0 (0.00%) | 5ms | 6ms |
+| island | 234 | 0 (0.00%) | 4 (1.71%) | 9ms | 12ms |
+| line | 482 | 0 (0.00%) | 0 (0.00%) | 5ms | 7ms |
+| lens | 354 | 0 (0.00%) | 0 (0.00%) | 5ms | 6ms |
+| flip | 310 | 0 (0.00%) | 0 (0.00%) | 5ms | 7ms |
+| orbit | 313 | 0 (0.00%) | 0 (0.00%) | 5ms | 6ms |
+| drawer | 203 | 0 (0.00%) | 0 (0.00%) | 6ms | 7ms |
+| spot | 269 | 0 (0.00%) | 1 (0.37%) | 7ms | 9ms |
+| split | 245 | 0 (0.00%) | 0 (0.00%) | 6ms | 7ms |
+| ink | 246 | 0 (0.00%) | 0 (0.00%) | 5ms | 6ms |
+
+- 冷启动首动画：onLoad 后约 1.16s 开始（与 `auto=1200` 周期一致），首动画 45 帧均 10.9ms/帧，真机无额外预热停顿。
+- 长跑：island 连续 200 次真实点击 + 静置 25s，TOTAL PSS 192.9→205.7→213.5→205.9MB，Java Heap 稳定，无错误日志。
+
 ## 13. 真机高清化：默认渲染分辨率 1.0 与 renderScale prop
 
 ### 13.1 背景
