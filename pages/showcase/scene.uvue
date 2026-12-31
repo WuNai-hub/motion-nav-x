@@ -64,7 +64,8 @@
    * Showcase 使用场景页：顶部场景标题 + 5 屏内容面板 + mx-bottom-nav。
    *
    * 页面参数（--pageQuery）：
-   * - variant=<id>：10 款之一，默认 expand（非法值回退 expand）。
+   * - variant=<id>：10 款之一，默认 expand（非法值回退 expand）；
+   * - auto=<N>：调试用自动轮播周期 ms（无触摸注入平台验证 v-model / 面板切换链路，不传则不启动）。
    *
    * 交互链路：
    * - 点底栏 → v-model 更新 activeKey → 上方内容面板切换（面板自身有过渡动画）；
@@ -363,6 +364,34 @@
     console.log('[showcase-scene] change key=' + key + ' index=' + index)
   }
 
+  // ---- 调试自动轮播（opt-in）：?auto=<ms> 周期切换 v-model，用于无触摸注入的平台验证 ----
+  const autoPeriod = ref(0)
+  let autoTimer = 0
+
+  const stopAuto = (): void => {
+    if (autoTimer != 0) {
+      clearInterval(autoTimer)
+      autoTimer = 0
+    }
+  }
+
+  const cycleNext = (): void => {
+    const items = MX_NAV_DEFAULT_ITEMS
+    let idx = 0
+    for (let i = 0; i < items.length; i++) {
+      if (items[i].key == activeKey.value) idx = i
+    }
+    activeKey.value = items[(idx + 1) % items.length].key
+  }
+
+  const startAuto = (periodMs: number): void => {
+    stopAuto()
+    autoPeriod.value = periodMs
+    autoTimer = setInterval(() => {
+      cycleNext()
+    }, periodMs)
+  }
+
   const goDetail = (): void => {
     uni.navigateTo({
       url: '/pages/showcase/detail?from=' + variant.value + '&tab=' + activeKey.value
@@ -393,7 +422,18 @@
     if (v.length > 0 && KNOWN_VARIANTS.indexOf(v) >= 0) {
       variant.value = v
     }
-    console.log('[showcase-scene] onLoad variant=' + variant.value + ' scene=' + scene.value.sceneTitle)
+    const autoStr = options.getString('auto', '')
+    let auto = 0
+    if (autoStr.length > 0) {
+      const parsed = parseInt(autoStr)
+      if (parsed > 0) auto = parsed
+    }
+    if (auto > 0) startAuto(auto)
+    console.log('[showcase-scene] onLoad variant=' + variant.value + ' scene=' + scene.value.sceneTitle + ' auto=' + auto)
+  })
+
+  onUnload(() => {
+    stopAuto()
   })
 </script>
 
