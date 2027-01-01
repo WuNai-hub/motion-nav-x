@@ -28,10 +28,10 @@
 ```
 uni_modules/dange-mx-bottom-nav/
   components/mx-bottom-nav/
-    mx-bottom-nav.uvue      宿主：尺寸/dpr/缩放、rAF、点击命中、v-model、props(theme/preset...)
+    mx-bottom-nav.uvue      宿主：尺寸/dpr/缩放、rAF、点击命中、v-model、props(theme/preset/reducedMotion...)
     nav-types.uts           类型（MXNavItem / MXNavVariantSpec / MXNavFrame / MXNavTheme...）
-    nav-math.uts            纯函数：缓动/颜色/圆角路径/resolveTheme
-    nav-icons.uts           内置矢量图标
+    nav-math.uts            纯函数：缓动/颜色/圆角路径/resolveTheme（含 13 个款级特有色）
+    nav-icons.uts           12 枚内置矢量图标 + iconText 字符图标绘制
     nav-registry.uts        10 款注册表（spec / draw 分发 / 点击命中中心）
     variants/nav-*.uts      各款确定性绘制函数（只依赖 MXNavFrame）
   package.json / readme.md / changelog.md / license.md
@@ -53,7 +53,7 @@ uni_modules/dange-mx-bottom-nav/
 
 - [ ] 10 款静止态对照参考无可见劣化（iOS + Android 各一套截图）
 - [ ] 切换动画抽查（重点 02/05/09/10）无白屏/残影/崩溃
-- [ ] `theme/preset/items` 覆盖生效且默认值不变
+- [ ] `theme/preset（含 auto）/items/reducedMotion` 覆盖生效且默认值不变
 - [ ] 全部 `.uts/.uvue` lint 0 诊断；DEBUG 开关为 false
 - [ ] 日志无 `[mx-nav-err]` / Error / Exception
 - [ ] `docs/perf-report.md` 中相关指标已更新（如有性能影响）

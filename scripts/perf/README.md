@@ -62,7 +62,7 @@ cp scripts/perf/*.sh scripts/perf/flock /tmp/mx-nav-perf/
 - **iOS**：设备经 `MX_IOS_UDID` 注入，建议固定为 iPhone 16 Pro 模拟器；不要指向其它模拟器/真机。
 - **Android**：只操作 `MX_AVD_NAME` 指定的专用 AVD。`detect_and_serial()` 通过 `adb -s <serial> emu avd name` 严格匹配 AVD 名；未运行时 `ensure_android()` 以 `-gpu swiftshader_indirect -no-snapshot-save -no-audio` 启动。**不要触碰其它模拟器或真机。**
 - **工程**：仅针对 `motion-nav-x`（可用 `MX_PROJ` 显式指定）；每次 launch 校验日志头「项目 motion-nav-x 开始编译」，防跑错工程。
-- 页面参数：`--pageQuery "variant=<id>&auto=1200"`（另有 `theme=<JSON>`、`preset=dark|brand`、`items=<JSON>`、`active=<key>`、`scroll=<px>`、`motion=false`）。
+- 页面参数：`--pageQuery "variant=<id>&auto=1200"`（另有 `theme=<JSON>`、`preset=dark|brand|auto`、`items=<JSON>`、`locale=`、`reducedMotion=1`、`active=<key>`、`scroll=<px>`、`motion=false`）。
 
 ## 4. 调试开关与口径
 

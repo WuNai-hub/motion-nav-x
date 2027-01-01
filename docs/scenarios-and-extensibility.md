@@ -403,9 +403,11 @@ preset 是命名好的 `theme` 片段（数据来自 2.4 的语义映射），me
 
 单款展台（`pages/index/index.uvue`）支持页面参数：
 
-- `?variant=<id>&theme=<JSON>`：把 JSON 绑定到 `:theme`；
-- `?variant=<id>&preset=dark|brand`：切换预设；
-- `?variant=<id>&items=<JSON>`：覆盖 5 项数据（可含单项覆盖字段）。
+- `?variant=<id>&theme=<JSON>`：把 JSON 绑定到 `:theme`（18 个全局 token + 13 个款级特有色 token）；
+- `?variant=<id>&preset=dark|brand|auto`：切换预设（`auto` 跟随系统深浅色）；
+- `?variant=<id>&items=<JSON>`：覆盖 5 项数据（可含 `iconText` 与单项覆盖字段）；
+- `?variant=<id>&locale=en|zh-Hant|ja|ko`：未传 `items` 时切换内置默认标签语言；
+- `?variant=<id>&reducedMotion=1`：开启减弱动效（等价 `motion=false`）。
 
 ### 3.4 零回归与自定义证据
 

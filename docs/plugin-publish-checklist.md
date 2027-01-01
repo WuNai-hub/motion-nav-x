@@ -18,7 +18,8 @@
 | 上传文件 | 插件包 `docs/marketplace/dange-mx-bottom-nav.zip`（上传提示 111.60 KB，详情页 110.1KB）、使用说明 `uni_modules/dange-mx-bottom-nav/readme.md`（15.50 KB）、示例工程 `docs/marketplace/motion-nav-x-demo.zip`（163.94 KB，已按 v1.2.0 重建） |
 | 更新日志 | 7 条 markdown：iconText 字符/emoji 图标与 12 枚内置图标；13 个款级特有色主题参数；reducedMotion 与 preset=auto；expand 长标签自适应；items 单项覆盖统一；修复自定义主题 rgb()/rgba() 颜色解析（spot/lens/island）；示例页调试参数。无版本号日期与联系方式 |
 | 后台操作 | `https://ext.dcloud.net.cn/publish?id=32308&op=update` 填版本 1.2.0 与更新日志 → 文件选择器依次上传三份文件（均显示「上传成功」）→ 页面底部「保存」→ 弹窗「插件发布成功了」→ 点「好的」 |
-| 其他 | 标签、简介、平台兼容性、预览截图、隐私三栏等沿用 v1.1.0 终态未改 |
+| 简介（发布后修正） | 在 `op=edit` 页改为「uni-app x 蒸汽模式 canvas 自绘底部导航：10 款动效、零图片零依赖；支持自定义图标、主题颜色、多语言与跟随系统深浅色；已适配 App/Web/微信/支付宝小程序/鸿蒙，附场景演示。」（99 字）；保存后详情页已核验更新，版本/日期/兼容性两张表保持 1.2.0 终态 |
+| 其他 | 标签、平台兼容性、预览截图、隐私三栏等沿用 v1.1.0 终态未改 |
 
 ## 0.0.2 更新发布 v1.1.0（2027-01-01）
 

@@ -18,7 +18,7 @@
 |---|---|
 | `variant` | 10 款之一，默认 `island`（非法值回退 island） |
 | `theme` | JSON，主题 token 覆盖（见 README「主题与自定义」） |
-| `preset` | `light`（默认）/ `dark` / `brand` |
+| `preset` | `light`（默认）/ `dark` / `brand` / `auto`（跟随系统深浅色） |
 | `active` | 初始选中 key |
 | `auto` | 调试用自动轮播间隔 ms（仅演示；正式使用建议关掉，用受控切换） |
 
