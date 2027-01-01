@@ -1,8 +1,9 @@
 # 插件上架交接手册（uni-app 插件市场）
 
 > 用途：当主智能体无法继续操作插件市场后台时，把本文件整份交给接手的智能体（在用户 Edge 内操作）执行上架。
-> 最后更新：2026-12-31（已更新发布 v1.0.1）
-> 结果：已上线 → https://ext.dcloud.net.cn/plugin?id=32308 （最新 v1.0.1，2026-12-31；v1.0.0 于 2026-12-30 21:54 首发；预览图 11 张，10 款全覆盖）
+> 最后更新：2027-01-01（已更新发布 v1.1.0）
+> 结果：已上线 → https://ext.dcloud.net.cn/plugin?id=32308 （最新 v1.1.0，2027-01-01；v1.0.0 于 2026-12-30 21:54 首发，v1.0.1 于 2026-12-31 更新；预览图 11 张，10 款全覆盖，首图为新封面）
+> 更新发布 v1.1.0 记录：2027-01-01 通过 `publish?id=32308&op=update` 更新版本 1.1.0、更新日志、插件包、readme、示例工程（`motion-nav-x-demo.zip`）与预览截图（首图换新封面）；随后在 `op=edit` 页修正平台兼容性（老版 uni-app 表全部不支持，uni-app x 表勾 Chrome/Safari/鸿蒙/微信/支付宝）与简介。
 > 更新发布 v1.0.1 记录：2026-12-31 通过管理页 `publish?id=32308&op=update` 更新插件版本 1.0.1、更新日志、新插件包与 readme；标签因上限 5 个调整为 `底部导航 tabbar uni-appx canvas 动效`；详情页已显示 版本 1.0.1 / 更新日期 2026-12-31。
 > **状态：已完成（已发布 / 已上线），2026-12-30 21:54:11（GMT+8）**
 > **详情页 URL：https://ext.dcloud.net.cn/plugin?id=32308**（市场记录 ID `32308`，插件 ID `dange-mx-bottom-nav`，未发生重名，无需改 ID）
@@ -91,7 +92,7 @@
 4. 滚动到上传区依次上传：
    - `*插件包` → `docs/marketplace/dange-mx-bottom-nav.zip`；等待出现「上传成功」；
    - `插件使用说明` → `uni_modules/dange-mx-bottom-nav/readme.md`；等待出现「上传成功」；
-   - `插件使用示例工程` 可选，当前不传。
+   - `插件使用示例工程` 可选：1.1.0 起上传 `docs/marketplace/motion-nav-x-demo.zip`（完整 uni-app x 演示工程）。
    - 文件选择器操作：点「选择文件」→ 系统面板 `Cmd+Shift+G` → `Cmd+V` 粘贴绝对路径 → `Return` 选中 → 再 `Return` 打开；随后核对网页出现「上传成功」。
 5. 滚到页面底部点「保存」→ 按钮变「正在保存...」→ 出现「插件发布成功了…」弹窗即成功，点「好的」。
 6. 到详情页 https://ext.dcloud.net.cn/plugin?id=32308 核对：**版本号、更新日期、插件包体积、标签** 均已更新。
@@ -99,6 +100,14 @@
    - `docs/plugin-publish-checklist.md` 顶部新增本版本发布记录；
    - 本文件顶部结果行、`docs/status.md`「已上架」行、`README.md` 发布形态行。
 8. 回报用户：新版本号、详情页 URL、核验到的版本/日期。
+
+### C2. v1.1.0 的踩坑备忘（2027-01-01）
+- **平台兼容性有两张表**：「前端平台兼容性」折叠块里默认显示的是**老版 uni-app** 表，另有「uni-app x」标签页；勾选前先点开目标表核对行名，勾错表会导致详情页老版行显示 √ 而 uni-app x 行仍是 ×。保存后用 `curl` 抓详情页文本核验。
+- **发版后仍可改信息**：`op=update` 用于发新版；改简介/兼容性/截图等用 `op=edit`（或插件列表「修改插件信息」），保存后提示「插件发布成功了」即生效。
+- **封面替换**：预览截图缩略图 hover 出现「眼睛 / 刷新」两个图标，点「刷新」→ 系统文件框 `Cmd+Shift+G` 粘贴路径 → 回车 → 点「打开」；进度条走完即上传，保存后详情页首图才更新。
+- **示例工程**（`插件使用示例工程`）：zip 顶层为单个工程目录，路径/文件名全英文；本次 `motion-nav-x-demo.zip`（App.uvue / main.ts / manifest.json / pages.json / uni.scss / pages / common / static / uni_modules / README.md / LICENSE）。
+- 浏览器在 Mission Control 或别的 App 前台时 CGEvent 点不到 Edge：先 `open -a "Microsoft Edge"` 再操作；`--pageQuery` 之类 CLI 参数与本页无关。
+- 「保存」按钮在页面最底部，滚动后位置会变，务必截图定位再点。
 
 ### C. 本次 v1.0.1 的踩坑备忘
 - 标签超 5 个会弹「标签数量上限为5个，请删减后再提交」，必须先改标签再保存。

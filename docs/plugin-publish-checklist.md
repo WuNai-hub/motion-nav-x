@@ -7,6 +7,22 @@
 
 ---
 
+## 0.0.2 更新发布 v1.1.0（2027-01-01）
+
+| 项 | 值 |
+|---|---|
+| 状态 | **已发布 / 已上线**（详情页显示 版本 1.1.0） |
+| 插件详情页 URL | https://ext.dcloud.net.cn/plugin?id=32308 |
+| 版本 | `1.1.0`（多语言 + Web / 微信小程序 / 支付宝小程序 / 鸿蒙适配） |
+| 预览截图（已重传） | 11 张，顺序：`cover_hd.jpg`（主图/首图，2400×1200）→ `shot_01_expand.png`、`shot_02_island.png`、`shot_03_line.png`、`shot_04_lens.png`、`shot_05_flip.png`、`shot_06_orbit.png`、`shot_07_drawer.png`、`shot_08_spot.png`、`shot_09_split.png`、`shot_10_ink.png`（均 1080×2400，单张 <1MB） |
+| 上传核验 | 详情页公开可见 版本 1.1.0 与 11 张 `plugin_screens/..._0.jpg` ～ `_10.png`；`_0.jpg` 为封面主图 |
+| 后台操作 | 在 `https://ext.dcloud.net.cn/publish?id=32308&op=update` 通过文件选择器逐张重传预览截图后点击「保存」，后台提示「插件发布成功了」 |
+| 上传文件 | 插件包 `docs/marketplace/dange-mx-bottom-nav.zip`（102 KB，详情页显示 100.5KB）、使用说明 `uni_modules/dange-mx-bottom-nav/readme.md`（11.27 KB）、**示例工程** `docs/marketplace/motion-nav-x-demo.zip`（152 KB，详情页「示例 → 下载示例项目ZIP」可见） |
+| 更新日志 | 6 条 markdown（locale 多语言；Web/微信/支付宝小程序/鸿蒙适配；小程序 canvas/rect/rAF；支付宝转场补绘与 tap 接管；鸿蒙图标变换与 2in1 点击偏移；平台兼容标记），无日期版本与联系方式 |
+| 平台兼容性（发布后修正） | 「前端平台兼容性」折叠块内有**两张表**（老版 uni-app / uni-app x），默认显示老版那张。首次保存误把支持项勾在老版表；随后在 `op=edit` 页把老版表全部改为「不支持」、uni-app x 表改为 Chrome/Safari/鸿蒙/微信小程序/支付宝小程序「支持」（Android 5.0 / iOS 12 保留）。现详情页：老版 uni-app 全 ×；uni-app x 行 Chrome √ Safari √ Android 5.0 iOS 12 鸿蒙 √ 微信 √ 支付宝 √；多语言 √ |
+| 简介（发布后修正） | 改为「uni-app x 蒸汽模式 canvas 自绘底部导航：10 款动效、零图片零依赖；支持主题、多语言与 renderScale；已适配 App/Web/微信/支付宝小程序/鸿蒙，附场景演示。」（96 字） |
+| 其他 | 标签保持 `底部导航 tabbar uni-appx canvas 动效`；普通授权版 0.00、源码授权版不勾；隐私三栏「无」；蒸汽模式/宽屏/暗黑模式/多语言 = 是 |
+
 ## 0.0.1 更新发布 v1.0.1（2026-12-31）
 
 | 项 | 值 |
