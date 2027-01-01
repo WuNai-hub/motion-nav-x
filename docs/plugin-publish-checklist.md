@@ -7,6 +7,19 @@
 
 ---
 
+## 0.0.3 更新发布 v1.2.0（2027-01-01）
+
+| 项 | 值 |
+|---|---|
+| 状态 | **已发布 / 已上线**（详情页显示 版本 1.2.0，更新日期 2027-01-01） |
+| 插件详情页 URL | https://ext.dcloud.net.cn/plugin?id=32308 |
+| 版本 / 更新日期 | `1.2.0` / 2027-01-01（versionCode 120） |
+| 详情页核验 | `curl` 抓取详情页确认：版本 1.2.0、更新日期 2027-01-01、插件包体积 110.1KB、标签 `底部导航 tabbar uni-appx canvas 动效` 5 个、更新记录含 1.2.0（2027-01-01）；平台兼容性两张表保持：老版 uni-app 全 ×，uni-app x 行 Chrome √ Safari √ Android 5.0 iOS 12 鸿蒙 √ 微信小程序 √ 支付宝小程序 √ |
+| 上传文件 | 插件包 `docs/marketplace/dange-mx-bottom-nav.zip`（上传提示 111.60 KB，详情页 110.1KB）、使用说明 `uni_modules/dange-mx-bottom-nav/readme.md`（15.50 KB）、示例工程 `docs/marketplace/motion-nav-x-demo.zip`（163.94 KB，已按 v1.2.0 重建） |
+| 更新日志 | 7 条 markdown：iconText 字符/emoji 图标与 12 枚内置图标；13 个款级特有色主题参数；reducedMotion 与 preset=auto；expand 长标签自适应；items 单项覆盖统一；修复自定义主题 rgb()/rgba() 颜色解析（spot/lens/island）；示例页调试参数。无版本号日期与联系方式 |
+| 后台操作 | `https://ext.dcloud.net.cn/publish?id=32308&op=update` 填版本 1.2.0 与更新日志 → 文件选择器依次上传三份文件（均显示「上传成功」）→ 页面底部「保存」→ 弹窗「插件发布成功了」→ 点「好的」 |
+| 其他 | 标签、简介、平台兼容性、预览截图、隐私三栏等沿用 v1.1.0 终态未改 |
+
 ## 0.0.2 更新发布 v1.1.0（2027-01-01）
 
 | 项 | 值 |

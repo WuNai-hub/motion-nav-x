@@ -1,13 +1,13 @@
 # 项目进度与接手说明（motion-nav-x）
 
-> 用途：给接手的智能体/协作者快速对齐。最近更新：2027-01-01（v1.2.0 开发完成，待发布）。
+> 用途：给接手的智能体/协作者快速对齐。最近更新：2027-01-01（v1.2.0 已发布上线）。
 
 ## 一、这是什么
 - **motion-nav-x**：uni-app x（蒸汽模式，`vapor:true`，HBuilderX 5.39）的 **canvas 自绘底部导航插件**，10 款动效 variant。
 - 路径：`/Users/yyds/Documents/workCode2/motion-nav-x`
 - 开源仓库：`git@github.com:WuNai-hub/motion-nav-x.git`（MIT；用 SSH 推送，勿用 token）
-- 已上架 DCloud 插件市场：https://ext.dcloud.net.cn/plugin?id=32308 （**v1.1.0**，2027-01-01 更新发布，已上线；v1.0.0 于 2026-12-30 首发，v1.0.1 于 2026-12-31 更新）
-- **v1.2.0（仓库已完成，待市场发布）**：`iconText` 字符/emoji 图标 + 12 枚内置图标；13 个款级特有色主题 token（glow/halo/lineFar/lens/glassTint/face/tray/tile/cardColors/liner/cone/strip/ink）；`reducedMotion`；`preset="auto"` 跟随系统深浅色；expand 长标签自适应；修复自定义主题 rgba/rgb 颜色解析（spot 变绿 / lens 半黑 / island 亮绿描边）；`iconImage` 明确不支持。详见 `CHANGELOG.md`、`docs/platform-adaptation.md` §v1.2.0。
+- 已上架 DCloud 插件市场：https://ext.dcloud.net.cn/plugin?id=32308 （**v1.2.0**，2027-01-01 更新发布，已上线；v1.0.0 于 2026-12-30 首发，v1.0.1 于 2026-12-31 更新，v1.1.0 于 2027-01-01 更新）
+- **v1.2.0（已发布上线，2027-01-01）**：`iconText` 字符/emoji 图标 + 12 枚内置图标；13 个款级特有色主题 token（glow/halo/lineFar/lens/glassTint/face/tray/tile/cardColors/liner/cone/strip/ink）；`reducedMotion`；`preset="auto"` 跟随系统深浅色；expand 长标签自适应；修复自定义主题 rgba/rgb 颜色解析（spot 变绿 / lens 半黑 / island 亮绿描边）；`iconImage` 明确不支持。详情页核验：版本 1.2.0、更新日期 2027-01-01、插件包 110.1KB。详见 `CHANGELOG.md`、`docs/platform-adaptation.md` §v1.2.0。
 
 ## 二、结构速览
 ```
@@ -36,14 +36,13 @@ docs/marketplace/                         发布文案、关键词、高清素�
 - **合规**：视觉灵感来自 @xiaxia-motion《10种底部导航UI》第 37 期（MIT），README/listing 已致谢；公开材料不含来源痕迹、无设备标识。
 
 ## 四、待办（按优先级）
-1. **发布 v1.2.0 到插件市场**：仓库已准备（版本号 1.2.0 / versionCode 120、CHANGELOG、readme、listing、zip 需用脚本重建），市场后台按 `docs/publish-handover.md` §八 更新版本 / 更新日志 / zip / readme，发完回填发布记录并核对详情页。
-2. **iOS 真机测评（暂缓：2026-12-31 用户明确本轮不测；签名基座已备好，后续可继续）**：需先用**免费 Apple ID** 完成签名——
+1. **iOS 真机测评（暂缓：2026-12-31 用户明确本轮不测；签名基座已备好，后续可继续）**：需先用**免费 Apple ID** 完成签名——
    - 方式 A：HBuilderX「运行项目→iOS 设备」窗口选「使用标准基座运行」→「使用 Apple 证书签名」→ 登录 Apple ID 生成证书/描述文件；
    - 方式 B：菜单「发行→制作自定义调试基座」，再在运行窗口选择该基座。
    - 完成后执行：部署（`cli launch app-ios --deviceId <UDID>`，不加 `--iosTarget simulator`）→ 渲染/切换链路（`?auto=1200` 驱动）→ island/line/flip/spot/ink 帧耗时 → 回填 `docs/perf-report.md` §12.5/§12.6 → 提交推送。
    - 细则见 `docs/real-device-checklist.md`。
-3. 可选：iOS 版 Showcase 录制（`scripts/video/`，分镜 `docs/showcase-video.md`）。
-4. 收尾：撤销曾暴露在聊天中的 GitHub PAT（SSH 已可用）；微信作者通过后知会一声；如需迭代走管理页「发布新版」。
+2. 可选：iOS 版 Showcase 录制（`scripts/video/`，分镜 `docs/showcase-video.md`）。
+3. 收尾：撤销曾暴露在聊天中的 GitHub PAT（SSH 已可用）；微信作者通过后知会一声；如需迭代走管理页「发布新版」。
 
 ## 五、红线（务必遵守）
 - 禁止修改 `/Users/yyds/Documents/workCode2/yueduuniappx` 与 `/Users/yyds/Documents/workCode2/motion-kit-x`；禁止真机之外随意操作他人 App。
