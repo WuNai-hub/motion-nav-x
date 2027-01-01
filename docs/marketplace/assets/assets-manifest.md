@@ -14,6 +14,13 @@
 | 5 | `anim_ink_hd.gif` | 切换动效：墨滴相连 | 1206×370 | 25fps、86 帧/3.6s | 618 KB |
 | 6 | `theme_compare.png` | 主题能力（默认 vs preset dark） | 1112×1293 | PNG | 186 KB |
 
+## 插件市场发布包 / 示例工程
+
+| 文件 | 用途 | 位置 | 说明 |
+|---|---|---|---|
+| `docs/marketplace/dange-mx-bottom-nav.zip` | 插件包（上传「*插件包」） | 仓库 `docs/marketplace/` | 由 `scripts/release/make_marketplace_zip.sh` 重建并 diff 校验，仅含 `uni_modules/dange-mx-bottom-nav/` |
+| `docs/marketplace/motion-nav-x-demo.zip` | 示例工程（上传「插件使用示例工程」） | 仓库 `docs/marketplace/` | v1.1.0 起上传；顶层目录 `motion-nav-x-demo/`（App.uvue、main.ts、manifest.json、pages.json、uni.scss、pages、common、static、uni_modules、README.md、LICENSE），路径全英文 |
+
 ## Showcase 演示视频（Android 真机录制合成）
 
 | 文件 | 内容 | 尺寸/时长 | 参数 | 大小 |

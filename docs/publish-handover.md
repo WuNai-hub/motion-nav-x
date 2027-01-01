@@ -26,7 +26,7 @@
 | 分类 | 前端组件 › vue 组件 |
 | 插件显示名称 | `MX Bottom Nav` |
 | 插件 ID | `dange-mx-bottom-nav`（若提示重复，改为 `dange-mx-bottom-nav-x` 并在文档同步） |
-| 简介（≤100汉字） | uni-app x（蒸汽模式）专用的 canvas 自绘底部导航：10 款动效、零图片零依赖；支持主题 token/预设/单项覆盖与 renderScale 降档；附完整使用场景演示与插件化发布包。 |
+| 简介（≤100汉字） | uni-app x 蒸汽模式 canvas 自绘底部导航：10 款动效、零图片零依赖；支持主题、多语言与 renderScale；已适配 App/Web/微信/支付宝小程序/鸿蒙，附场景演示。（v1.1.0 起使用，96 字；旧版 99 字已替换） |
 | 标签（空格分隔，≤5） | `底部导航 tabbar uni-app x canvas 动效` |
 | 价格 | 普通授权版 `0.00`；源码授权版不开启 |
 | 插件版本 | `1.0.0`；HBuilderX/cli 最低兼容 `5.39` |
@@ -34,9 +34,9 @@
 | git 仓库地址 | `https://github.com/WuNai-hub/motion-nav-x` |
 | 插件作者 QQ | `645394230` |
 | 权限/数据/广告 三栏 | 均填「无」（数据栏可写：无（不采集任何数据，无服务器交互）） |
-| 平台 | 勾选 Android + iOS；`支持的uni-app版本`只勾 `uni-app x`，其最低兼容版本填 `5.39` |
-| 旧 uni-app 各端兼容矩阵 | 全部选「不支持」 |
-| 特性 | 蒸汽模式=是；宽屏=是；暗黑模式=是；多语言=否；R8 混淆=否（无该选项可不填） |
+| 平台（前端平台兼容性折叠块，内有**两张表**：老版 uni-app / uni-app x） | `支持的uni-app版本`只勾 `uni-app x`，最低兼容版本 `5.39`；**uni-app x 表**勾 Chrome、Safari、Android、iOS、鸿蒙、微信小程序、支付宝小程序 = 支持（Android 5.0(21) / iOS 12 沿用），其余保持不确定；**老版 uni-app 表**全部改「不支持」 |
+| 旧 uni-app 各端兼容矩阵 | 全部选「不支持」（老版表默认全部「不确定」，v1.1.0 起显式点「不支持」） |
+| 特性 | 蒸汽模式=是；宽屏=是；暗黑模式=是；多语言=是（v1.1.0 起）；R8 混淆=否（无该选项可不填） |
 | 系统版本 | Android 最低 5.0 / 最高 16.0；iOS 最低 12 / 最高 26 |
 | 详情页展示预览图 | 勾选；预览截图从 `docs/marketplace/assets/` 选 **5 张**：`cover_hd.jpg`、`shot_01_expand.png`、`shot_03_line.png`、`shot_05_flip.png`、`shot_10_ink.png`（单张 <1MB、≥480×800；**不要传 variants_grid_hd.png / showcase.gif，超过 1MB 会被拒**） |
 
@@ -74,7 +74,7 @@
 ### A. 发布前本地准备（本地同时做零回归复测）
 1. 代码修复完成并真机回归通过：全量源文件 `cli lsp lint --file <abs> --project <abs>` **0 诊断**；`DEBUG_PERF=false`、`DEBUG_LOG=false`；默认态截图与修复前基线对比（导航带 `meanAbs` 阈值 0.05）。
 2. 升版本号：
-   - `manifest.json`：`versionName` → `1.0.x`，`versionCode` → `10x`（1.0.1 用 `101`）。
+   - `manifest.json`：`versionName` → `1.0.x`，`versionCode` → `10x`（1.0.1 用 `101`，1.1.0 用 `110`）。
    - `uni_modules/dange-mx-bottom-nav/package.json`：`version` → `1.0.x`。
 3. 写更新日志（不得出现 QQ/微信等联系方式，不得写日期版本）：
    - `uni_modules/dange-mx-bottom-nav/changelog.md` 顶部新增 `## 1.0.x（YYYY-MM-DD）` 与条目（插件包内，会随 zip 上传）。
