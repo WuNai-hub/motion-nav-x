@@ -24,8 +24,8 @@
    * - glass=true 的款型（04 磨砂透镜）在 canvas 下层放一个原生 backdrop-filter view。
    */
   import { MXNavItem, MXNavFrame, MXNavVariantSpec, MXNavTheme, ResolvedTheme, MX_NAV_DEFAULT_ITEMS, getLocaleNavItems } from './nav-types.uts'
-  import { clamp01, resolveTheme } from './nav-math.uts'
-  import { getNavSpec, drawNav, getNavHitCenters } from './nav-registry.uts'
+  import { clamp01, resolveTheme, withAlpha } from './nav-math.uts'
+  import { getNavSpec, drawNav, getNavHitCenters, getNavExpandShift } from './nav-registry.uts'
 
   const props = defineProps({
     variant: {
@@ -57,6 +57,14 @@
       default: true
     },
     /**
+     * 减弱动效（无障碍 / 省电，默认 false）。true 时切换直接落到终态，等价 motion=false；
+     * 与 motion 同时存在时任一为「关」即无动画。
+     */
+    reducedMotion: {
+      type: Boolean,
+      default: false
+    },
+    /**
      * 暂停动画（默认 false，行为与不传一致）。
      * 用于父级在滚动/离屏等场景冻结本实例的 rAF：进度保持，恢复后从原进度继续；
      * 暂停期间收到切换时只画起点帧、不排 rAF，恢复后从头续播。
@@ -73,7 +81,10 @@
       type: Object as PropType<MXNavTheme>,
       default: null
     },
-    /** 内置预设：light（默认=现状）/ dark / brand；仅显式传入 dark/brand 时产生效果，不跟随系统 */
+    /**
+     * 内置预设：light（默认=现状）/ dark / brand / auto（跟随系统深浅色：App 监听 osTheme，
+     * Web / 小程序监听 hostTheme，暗色系统用 dark 预设、亮色用 light）。不传 = light，不跟随系统。
+     */
     preset: {
       type: String,
       default: 'light'
@@ -98,11 +109,44 @@
   const canvasId = 'mx-bottom-nav-' + (instance != null ? instance.uid : 0)
   const rootId = canvasId + '-root'
 
+  // ---------------------------------------------------------------- 系统深浅色（preset="auto"）
+
+  // 初始值：App 取 osTheme；Web / 小程序取 hostTheme；微信小程序（darkmode 开启时）回退 theme 字段
+  let systemDark = false
+  let themeListenerId = -1
+  try {
+    const si = uni.getSystemInfoSync()
+    let t = ''
+    // #ifdef APP-ANDROID || APP-IOS || APP-HARMONY
+    if (si.osTheme != null) t = si.osTheme
+    // #endif
+    // #ifdef WEB || MP-WEIXIN || MP-ALIPAY
+    if (si.hostTheme != null) t = si.hostTheme
+    // #endif
+    if (t.length == 0 && si.theme != null) t = si.theme
+    // #ifdef WEB
+    // 实测 uni-app x Web 当前版本 getSystemInfoSync().hostTheme 为 undefined，
+    // 初始深浅色改读浏览器 prefers-color-scheme（后续变化仍由 onHostThemeChange 通知）
+    if (t.length == 0) {
+      const mq = window.matchMedia('(prefers-color-scheme: dark)')
+      t = (mq != null && mq.matches) ? 'dark' : 'light'
+    }
+    // #endif
+    if (t.length > 0) systemDark = t == 'dark'
+  } catch (e) {
+  }
+
+  /** 生效预设名：auto → 按系统深浅色选 dark / light；其余原样透传 */
+  const effectivePreset = (): string => {
+    if (props.preset == 'auto') return systemDark ? 'dark' : 'light'
+    return props.preset
+  }
+
   // ---------------------------------------------------------------- 规格 / 画布状态
 
   let spec: MXNavVariantSpec = getNavSpec(props.variant)
   // 已解析的完整主题（默认路径 = 各款现状常量；heightScale 影响整体布局与绘制缩放）
-  let resolvedTheme: ResolvedTheme = resolveTheme(props.variant, props.preset, props.theme)
+  let resolvedTheme: ResolvedTheme = resolveTheme(props.variant, effectivePreset(), props.theme)
 
   const winInfo = uni.getWindowInfo()
   const rawDpr = winInfo.pixelRatio > 0 ? winInfo.pixelRatio : 1
@@ -163,7 +207,12 @@
 
   const buildGlassStyle = (scale: number): string => {
     if (!spec.glass) return ''
-    return 'left: ' + pxStr(spec.glassLeft * scale) + '; top: ' + pxStr(spec.glassTop * scale) + '; width: ' + pxStr(spec.glassWidth * scale) + '; height: ' + pxStr(spec.glassHeight * scale) + '; border-radius: ' + pxStr(spec.glassRadius * scale) + '; backdrop-filter: blur(' + pxStr(spec.glassBlur * scale) + '); background-color: ' + spec.glassColor + '; border: 1px solid ' + spec.glassBorder + ';'
+    let glassBg = spec.glassColor
+    if (resolvedTheme.glassTint.length > 0) {
+      // hex 色按玻璃底透明度（0.30）转为 rgba，与 canvas 半透明玻璃底观感一致；rgba 串原样使用
+      glassBg = resolvedTheme.glassTint.charCodeAt(0) == 35 ? withAlpha(resolvedTheme.glassTint, 0.30) : resolvedTheme.glassTint
+    }
+    return 'left: ' + pxStr(spec.glassLeft * scale) + '; top: ' + pxStr(spec.glassTop * scale) + '; width: ' + pxStr(spec.glassWidth * scale) + '; height: ' + pxStr(spec.glassHeight * scale) + '; border-radius: ' + pxStr(spec.glassRadius * scale) + '; backdrop-filter: blur(' + pxStr(spec.glassBlur * scale) + '); background-color: ' + glassBg + '; border: 1px solid ' + spec.glassBorder + ';'
   }
 
   // 没量到根宽前先用 windowWidth 估尺寸，避免首帧 0 高闪一下。
@@ -221,20 +270,23 @@
   }
   prevIndex = shownIndex
 
-  // 内置图标 id 白名单（v1 仅这 5 个；未知 id 回退 'home'，DEBUG_LOG 下告警）
-  const KNOWN_ICON_IDS: string[] = ['home', 'discover', 'message', 'bookmark', 'person']
+  // 内置图标 id 白名单（v1.2.0 共 12 个；未知 id 且未提供 iconText 时回退 'home'，DEBUG_LOG 下告警）
+  const KNOWN_ICON_IDS: string[] = ['home', 'discover', 'message', 'bookmark', 'person', 'search', 'cart', 'category', 'notice', 'setting', 'play', 'star']
   const isKnownIconId = (id: string): boolean => {
     for (let i = 0; i < KNOWN_ICON_IDS.length; i++) {
       if (KNOWN_ICON_IDS[i] == id) return true
     }
     return false
   }
+  const hasIconText = (it: MXNavItem): boolean => {
+    return it.iconText != null && it.iconText.length > 0
+  }
 
   const sanitizeItems = (): MXNavItem[] => {
     const items = resolveItems()
     let dirty = false
     for (let i = 0; i < items.length; i++) {
-      if (!isKnownIconId(items[i].icon)) {
+      if (!isKnownIconId(items[i].icon) && !hasIconText(items[i])) {
         dirty = true
         break
       }
@@ -246,7 +298,7 @@
     const out: MXNavItem[] = []
     for (let i = 0; i < items.length; i++) {
       const it = items[i]
-      if (isKnownIconId(it.icon)) {
+      if (isKnownIconId(it.icon) || hasIconText(it)) {
         out.push(it)
         continue
       }
@@ -695,7 +747,7 @@
     shownIndex = target
     healBacking()
 
-    if (!props.motion || spec.duration <= 0) {
+    if (!props.motion || props.reducedMotion || spec.duration <= 0) {
       prevIndex = target
       progress = 1.0
       moving = false
@@ -729,6 +781,16 @@
       rafId = requestFrame(onFrame)
     }
     pausedElapsed = 0
+  })
+
+  // reducedMotion 在切换途中被打开：立刻落到终态
+  watch(() => props.reducedMotion, (val: boolean) => {
+    if (!val || disposed || !moving) return
+    cancelAnim()
+    prevIndex = shownIndex
+    progress = 1.0
+    moving = false
+    render()
   })
 
   // ---------------------------------------------------------------- 点击
@@ -795,7 +857,11 @@
     const padX = resolvedTheme.paddingX
     if (ly < spec.hitTop + padY || ly > spec.hitBottom - padY) return
 
-    const centers = getNavHitCenters(props.variant, spec, items.length, shownIndex, padX)
+    let expandShift = -1.0
+    if (props.variant == 'expand') {
+      expandShift = getNavExpandShift(ctx, items, shownIndex, resolvedTheme)
+    }
+    const centers = getNavHitCenters(props.variant, spec, items.length, shownIndex, padX, expandShift)
     if (centers.length <= 0) return
     // 只在槽位覆盖范围内响应（首尾槽外侧各半格；paddingX 已反映在 centers 内缩里）
     // 注意：centers 按 item 下标返回，06 环轨居中会随选中重排、序列非升序，必须取最小/最大边界
@@ -868,7 +934,7 @@
 
   // theme / preset 变化：重算 resolvedTheme（默认路径仍为零回归），并同步布局与重绘
   const reconfigureTheme = (): void => {
-    resolvedTheme = resolveTheme(props.variant, props.preset, props.theme)
+    resolvedTheme = resolveTheme(props.variant, effectivePreset(), props.theme)
     nextTick(() => {
       if (disposed) return
       if (measureAndApply(true) && setupBacking()) {
@@ -919,7 +985,7 @@
 
   watch(() => props.variant, () => {
     spec = getNavSpec(props.variant)
-    resolvedTheme = resolveTheme(props.variant, props.preset, props.theme)
+    resolvedTheme = resolveTheme(props.variant, effectivePreset(), props.theme)
     hasGlass.value = spec.glass
     cancelAnim()
     prevIndex = shownIndex
@@ -990,7 +1056,51 @@
   }
   onResize(onWindowResize)
 
+  // 系统深浅色监听（仅 preset="auto" 时生效；其他预设照常工作）
+  const onSystemTheme = (dark: boolean): void => {
+    if (disposed || dark == systemDark) return
+    systemDark = dark
+    if (props.preset == 'auto') reconfigureTheme()
+  }
+
+  const initThemeListener = (): void => {
+    // #ifdef APP-ANDROID || APP-IOS || APP-HARMONY
+    try {
+      themeListenerId = uni.onOsThemeChange((res) => {
+        onSystemTheme(res.osTheme == 'dark')
+      })
+    } catch (e) {
+    }
+    // #endif
+    // #ifdef WEB || MP-WEIXIN || MP-ALIPAY
+    try {
+      themeListenerId = uni.onHostThemeChange((res) => {
+        onSystemTheme(res.hostTheme == 'dark')
+      })
+    } catch (e) {
+    }
+    // #endif
+  }
+
+  const disposeThemeListener = (): void => {
+    if (themeListenerId < 0) return
+    // #ifdef APP-ANDROID || APP-IOS || APP-HARMONY
+    try {
+      uni.offOsThemeChange(themeListenerId)
+    } catch (e) {
+    }
+    // #endif
+    // #ifdef WEB || MP-WEIXIN || MP-ALIPAY
+    try {
+      uni.offHostThemeChange(themeListenerId)
+    } catch (e) {
+    }
+    // #endif
+    themeListenerId = -1
+  }
+
   onMounted(() => {
+    initThemeListener()
     nextTick(() => {
       initCanvas(0)
     })
@@ -999,6 +1109,7 @@
   onUnmounted(() => {
     disposed = true
     cancelAnim()
+    disposeThemeListener()
     if (resizeTimer != 0) clearTimeout(resizeTimer)
   })
 </script>

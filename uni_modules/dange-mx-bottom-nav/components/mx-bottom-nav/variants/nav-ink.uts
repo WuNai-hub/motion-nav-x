@@ -16,7 +16,7 @@
 
 import { MXNavFrame, MXNavItem, MXNavVariantSpec, ResolvedTheme } from '../nav-types.uts'
 import { clamp01, clamp, lerp, easeInOutSine, lerpColor, resolveSlots, paddedSlots, roundRectPath } from '../nav-math.uts'
-import { drawNavIcon, navIconNaturalSize } from '../nav-icons.uts'
+import { drawNavItemIcon, navItemNaturalSize } from '../nav-icons.uts'
 
 const Y_OFF = 225.0
 
@@ -133,7 +133,7 @@ function ensureInkCustom(ctx: CanvasRenderingContext2D, theme: ResolvedTheme): v
   bar.addColorStop(0.0, theme.barColorFrom)
   bar.addColorStop(0.5, lerpColor(theme.barColorFrom, theme.barColorTo, 0.5))
   bar.addColorStop(1.0, theme.barColorTo)
-  const c = theme.activeColor
+  const c = theme.inkColor.length > 0 ? theme.inkColor : theme.activeColor
   const rest = ctx.createLinearGradient(0.0, gInkCY - INK_R, 0.0, gInkCY + INK_R)
   rest.addColorStop(0.0, lerpColor(c, '#ffffff', 0.18))
   rest.addColorStop(0.26, lerpColor(c, '#000000', 0.10))
@@ -195,7 +195,7 @@ function drawInkBlob(ctx: CanvasRenderingContext2D, tx: number, ty: number, rt: 
     g.addColorStop(0.6, '#191b20')
     g.addColorStop(1.0, '#0a0c10')
   } else {
-    const c = theme.activeColor
+    const c = theme.inkColor.length > 0 ? theme.inkColor : theme.activeColor
     g.addColorStop(0.0, lerpColor(c, '#ffffff', 0.18))
     g.addColorStop(0.26, lerpColor(c, '#000000', 0.10))
     g.addColorStop(0.6, lerpColor(c, '#000000', 0.42))
@@ -375,10 +375,10 @@ export function drawInk(ctx: CanvasRenderingContext2D, frame: MXNavFrame): void 
     }
     const baseSize = items[i].iconSize != null ? items[i].iconSize : theme.iconSize
     const iconCy = lerp(gIconCY, gIconCYSel, k)
-    const size = navIconNaturalSize(items[i].icon, lerp(baseSize, baseSize * 1.15, k))
+    const size = navItemNaturalSize(items[i], lerp(baseSize, baseSize * 1.15, k))
     const c0 = items[i].color != null ? items[i].color : (theme.isDefault ? COLOR_ICON : theme.inactiveColor)
     const c1 = items[i].activeColor != null ? items[i].activeColor : (theme.isDefault ? COLOR_ICON_SEL : theme.activeColor)
     const color = lerpColor(c0, c1, k)
-    drawNavIcon(ctx, items[i].icon, ix, iconCy, size, color, lerp(swBase, swSel, k))
+    drawNavItemIcon(ctx, items[i], ix, iconCy, size, color, lerp(swBase, swSel, k))
   }
 }

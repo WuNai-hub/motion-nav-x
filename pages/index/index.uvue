@@ -11,7 +11,7 @@
         <view v-if="singleIsLens" class="band" :style="bandASingleStyle"></view>
         <view v-if="singleIsLens" class="band" :style="bandBSingleStyle"></view>
         <view :style="navWrapStyle">
-          <mx-bottom-nav :variant="singleId" v-model="activeX" :motion="motionOn" :theme="singleTheme" :preset="preset" :items="singleItems" :locale="localeName" />
+          <mx-bottom-nav :variant="singleId" v-model="activeX" :motion="motionOn" :reducedMotion="reducedMotionOn" :theme="singleTheme" :preset="preset" :items="singleItems" :locale="localeName" />
         </view>
       </view>
       <view class="single-caption">
@@ -165,6 +165,8 @@
   const autoPeriod = ref(0)
   // 页面参数 motion：默认 true；?motion=false（或 0）关闭切换动画，透传给组件
   const motionOn = ref(true)
+  // 页面参数 reducedMotion：默认 false；?reducedMotion=true（或 1）直接落终态（等价 motion=false）
+  const reducedMotionOn = ref(false)
 
   // ---- 总览页滚动状态：滚动期间冻结已挂载实例的动画（组件 paused），停止后自动恢复 ----
   const scrolling = ref(false)
@@ -464,8 +466,12 @@
         singleTheme.value = null
       }
     }
+    const reducedStr = pageQueryString(options, 'reducedMotion', '')
+    if (reducedStr == 'true' || reducedStr == '1') {
+      reducedMotionOn.value = true
+    }
     const presetStr = pageQueryString(options, 'preset', '')
-    if (presetStr == 'dark' || presetStr == 'brand') {
+    if (presetStr == 'dark' || presetStr == 'brand' || presetStr == 'auto') {
       preset.value = presetStr
     }
     const itemsStr = pageQueryString(options, 'items', '')

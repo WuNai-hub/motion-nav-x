@@ -15,7 +15,7 @@
 
 import { MXNavFrame, MXNavItem, MXNavVariantSpec, ResolvedTheme } from '../nav-types.uts'
 import { clamp01, clamp, lerp, easeInOutSine, lerpColor, parseHexColor, resolveSlots, paddedSlots, roundRectPath } from '../nav-math.uts'
-import { drawNavIcon, navIconNaturalSize } from '../nav-icons.uts'
+import { drawNavItemIcon, navItemNaturalSize } from '../nav-icons.uts'
 
 const Y_OFF = 210.0
 
@@ -154,10 +154,12 @@ function scaleRgbaAlpha(s: string, k: number): string {
   return s.substring(0, i + 1) + ('' + a) + ')'
 }
 
-/** 十六进制颜色 → 'r,g,b'（非法输入回退 fallback） */
-function rgbTripletOf(hex: string, fallback: string): string {
-  if (!hex.startsWith('#')) return fallback
-  const c = parseHexColor(hex)
+/** 颜色（hex / rgb() / rgba()）→ 'r,g,b'（空串或非法输入回退 fallback） */
+function rgbTripletOf(color: string, fallback: string): string {
+  if (color.length == 0) return fallback
+  if (!color.startsWith('#') && !color.startsWith('rgb')) return fallback
+  const c = parseHexColor(color)
+  if (!(c[0] == c[0])) return fallback
   return '' + c[0] + ',' + c[1] + ',' + c[2]
 }
 
@@ -210,11 +212,11 @@ function ensureSpotCustom(ctx: CanvasRenderingContext2D, theme: ResolvedTheme): 
   rim.addColorStop(1.0, 'rgba(' + rimTri + ',0.62)')
   // 灯条核心
   const core = ctx.createLinearGradient(0.0, gStripCY - STRIP_H * 0.5, 0.0, gStripCY + STRIP_H * 0.5)
-  core.addColorStop(0.0, lerpColor(theme.indicatorColor, '#ffffff', 0.25))
-  core.addColorStop(0.5, theme.indicatorColor)
-  core.addColorStop(1.0, lerpColor(theme.indicatorColor, '#000000', 0.12))
-  // 灯条外发光
-  const glowTri = rgbTripletOf(theme.indicatorColor, '170,186,255')
+  core.addColorStop(0.0, lerpColor(theme.stripColor, '#ffffff', 0.25))
+  core.addColorStop(0.5, theme.stripColor)
+  core.addColorStop(1.0, lerpColor(theme.stripColor, '#000000', 0.12))
+  // 灯条外发光（跟随 coneColor）
+  const glowTri = rgbTripletOf(theme.coneColor, '170,186,255')
   const glowSpecs: number[] = [54.0, 36.0, 20.0]
   const alphas: number[] = [0.07, 0.13, 0.26]
   const glows: CanvasGradient[] = []
@@ -225,16 +227,16 @@ function ensureSpotCustom(ctx: CanvasRenderingContext2D, theme: ResolvedTheme): 
     g.addColorStop(1.0, 'rgba(' + glowTri + ',0)')
     glows.push(g)
   }
-  // 光锥
-  const coneTri = rgbTripletOf(theme.indicatorColor, '176,184,255')
+  // 光锥（跟随 coneColor）
+  const coneTri = rgbTripletOf(theme.coneColor, '176,184,255')
   const cones: CanvasGradient[] = []
   for (let s = 0; s < CONE_SPREAD.length; s++) {
     const a = CONE_ALPHA[s]
     const g = ctx.createLinearGradient(0.0, gConeTopY, 0.0, gConeBotY)
     g.addColorStop(0.0, 'rgba(' + coneTri + ',' + (0.80 * a).toFixed(3) + ')')
-    g.addColorStop(0.22, 'rgba(' + rgbTripletOf(lerpColor(theme.indicatorColor, '#000000', 0.25), '130,138,215') + ',' + (0.56 * a).toFixed(3) + ')')
-    g.addColorStop(0.55, 'rgba(' + rgbTripletOf(lerpColor(theme.indicatorColor, '#000000', 0.45), '100,105,170') + ',' + (0.34 * a).toFixed(3) + ')')
-    g.addColorStop(0.82, 'rgba(' + rgbTripletOf(lerpColor(theme.indicatorColor, '#000000', 0.60), '80,86,140') + ',' + (0.16 * a).toFixed(3) + ')')
+    g.addColorStop(0.22, 'rgba(' + rgbTripletOf(lerpColor(theme.coneColor, '#000000', 0.25), '130,138,215') + ',' + (0.56 * a).toFixed(3) + ')')
+    g.addColorStop(0.55, 'rgba(' + rgbTripletOf(lerpColor(theme.coneColor, '#000000', 0.45), '100,105,170') + ',' + (0.34 * a).toFixed(3) + ')')
+    g.addColorStop(0.82, 'rgba(' + rgbTripletOf(lerpColor(theme.coneColor, '#000000', 0.60), '80,86,140') + ',' + (0.16 * a).toFixed(3) + ')')
     g.addColorStop(1.0, 'rgba(' + coneTri + ',0)')
     cones.push(g)
   }
@@ -430,7 +432,7 @@ function drawCone(ctx: CanvasRenderingContext2D, cx: number, strength: number, t
   }
 
   // 灯条下方中心的柔光团（圆心随 cx，逐帧创建；坐标与使用处一致）
-  const coreTri = theme.isDefault ? '205,214,255' : rgbTripletOf(theme.indicatorColor, '205,214,255')
+  const coreTri = theme.isDefault ? '205,214,255' : rgbTripletOf(theme.coneColor, '205,214,255')
   const gCore = ctx.createRadialGradient(cx, gConeTopY + 12.0, 0.0, cx, gConeTopY + 12.0, 120.0)
   gCore.addColorStop(0.0, 'rgba(' + coreTri + ',' + (0.26 * strength).toFixed(3) + ')')
   gCore.addColorStop(1.0, 'rgba(' + coreTri + ',0)')
@@ -451,10 +453,10 @@ function drawStrip(ctx: CanvasRenderingContext2D, cx: number, w: number, theme: 
     ctx.fill()
   }
   // 横向拉长的光晕（径向模拟；圆心/半径随 cx、w，逐帧创建）
-  const haloTri = theme.isDefault ? '186,200,255' : rgbTripletOf(theme.indicatorColor, '186,200,255')
+  const haloTri = theme.isDefault ? '186,200,255' : rgbTripletOf(theme.coneColor, '186,200,255')
   const gHalo = ctx.createRadialGradient(cx, gStripCY, 0.0, cx, gStripCY, w * 0.5 + 62.0)
   gHalo.addColorStop(0.0, 'rgba(' + haloTri + ',0.55)')
-  gHalo.addColorStop(0.45, 'rgba(' + rgbTripletOf(theme.isDefault ? '#aab9ff' : theme.indicatorColor, '170,185,255') + ',0.22)')
+  gHalo.addColorStop(0.45, 'rgba(' + rgbTripletOf(theme.isDefault ? '#aab9ff' : theme.coneColor, '170,185,255') + ',0.22)')
   gHalo.addColorStop(1.0, 'rgba(' + haloTri + ',0)')
   ctx.save()
   ctx.translate(cx, gStripCY)
@@ -537,7 +539,7 @@ export function drawSpot(ctx: CanvasRenderingContext2D, frame: MXNavFrame): void
     const k = clamp01((72.0 - d) / 72.0)
     const cy = lerp(gIconCY, gIconCYSel, k)
     const base = items[i].iconSize != null ? items[i].iconSize : theme.iconSize
-    const size = navIconNaturalSize(items[i].icon, lerp(base, base * 1.16, k))
+    const size = navItemNaturalSize(items[i], lerp(base, base * 1.16, k))
     let color: string
     if (items[i].color != null || items[i].activeColor != null) {
       const c0 = items[i].color != null ? items[i].color : (theme.isDefault ? COLOR_ICON : theme.inactiveColor)
@@ -546,7 +548,7 @@ export function drawSpot(ctx: CanvasRenderingContext2D, frame: MXNavFrame): void
     } else {
       color = iconLut(theme)[iconLutIndex(k)]
     }
-    drawNavIcon(ctx, items[i].icon, cx, cy, size, color, lerp(swBase, swSel, k))
+    drawNavItemIcon(ctx, items[i], cx, cy, size, color, lerp(swBase, swSel, k))
   }
 
   ctx.font = labelFont(theme)

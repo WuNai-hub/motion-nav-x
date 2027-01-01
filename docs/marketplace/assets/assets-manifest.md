@@ -19,7 +19,7 @@
 | 文件 | 用途 | 位置 | 说明 |
 |---|---|---|---|
 | `docs/marketplace/dange-mx-bottom-nav.zip` | 插件包（上传「*插件包」） | 仓库 `docs/marketplace/` | 由 `scripts/release/make_marketplace_zip.sh` 重建并 diff 校验，仅含 `uni_modules/dange-mx-bottom-nav/` |
-| `docs/marketplace/motion-nav-x-demo.zip` | 示例工程（上传「插件使用示例工程」） | 仓库 `docs/marketplace/` | v1.1.0 起上传；顶层目录 `motion-nav-x-demo/`（App.uvue、main.ts、manifest.json、pages.json、uni.scss、pages、common、static、uni_modules、README.md、LICENSE），路径全英文 |
+| `docs/marketplace/motion-nav-x-demo.zip` | 示例工程（上传「插件使用示例工程」） | 仓库 `docs/marketplace/` | v1.1.0 起上传；v1.2.0 已按最新源码与示例页重建；顶层目录 `motion-nav-x-demo/`（App.uvue、main.ts、manifest.json、pages.json、uni.scss、pages、common、static、uni_modules、README.md、LICENSE），路径全英文 |
 
 ## Showcase 演示视频（Android 真机录制合成）
 

@@ -370,6 +370,8 @@ preset 是命名好的 `theme` 片段（数据来自 2.4 的语义映射），me
 
 **`MXNavTheme` 共 18 个可选 token**（`nav-types.uts`）：`activeColor`、`inactiveColor`、`barColor`、`barColorFrom`、`barColorTo`、`labelColor`、`labelActiveColor`、`fontSize`、`fontWeight`、`fontFamily`、`iconSize`、`iconStrokeWidth`、`indicatorColor`、`radius`、`paddingX`、`paddingY`、`heightScale`、`shadowIntensity`。
 
+> v1.2.0 新增 13 个款级特有色 token（`glowColor` / `haloColor` / `lineFarColor` / `lensColor` / `glassTint` / `faceColor` / `trayColor` / `tileColor` / `cardColors` / `linerColor` / `coneColor` / `stripColor` / `inkColor`）与 `items[].iconText` 字符图标，详见 `README.md` 与 `nav-types.uts`。
+
 > 与第二部分 2.2.3 设计的差异：`padding` 拆为 **`paddingX` / `paddingY`**，纵向倍率命名为 **`heightScale`**（非 `height`）；其余字段一致。变体级特有色并入各款默认表，由 `resolveTheme` 统一补齐。
 
 **preset 实际值**（`nav-math.uts`）：
@@ -380,22 +382,22 @@ preset 是命名好的 `theme` 片段（数据来自 2.4 的语义映射），me
 | `dark` | `barColor #1c1c22` / `inactiveColor #9aa0ae` / `activeColor #f4f7ff` / `labelColor #f4f7ff` / `labelActiveColor #f4f7ff` / `indicatorColor #a5b4ff` |
 | `brand` | `barColor #ffffff` / `inactiveColor #6b7280` / `activeColor #2f6bff` / `labelColor #1f2937` / `labelActiveColor #2f6bff` / `indicatorColor #2f6bff` |
 
-**items 单项覆盖的按款生效范围**（以 variants 实现为准，未列出的字段在该款不生效）：
+**items 单项覆盖的按款生效范围**（v1.2.0 起已统一，以 variants 实现为准）：
 
 | variant | color | activeColor | labelColor | iconSize |
 |---|---|---|---|---|
-| expand | ✅ | ✅ | — | — |
-| island | ✅ | ✅ | ✅ | — |
-| line | ✅ | ✅ | — | — |
-| lens | ✅ | ✅ | — | — |
+| expand | ✅ | ✅ | ✅（选中标签） | ✅ |
+| island | ✅ | ✅ | ✅ | ✅ |
+| line | ✅ | ✅ | ✅ | ✅ |
+| lens | ✅ | ✅ | —（无标签） | ✅ |
 | flip | ✅ | ✅ | ✅ | ✅ |
-| orbit | ✅ | ✅ | ✅ | — |
+| orbit | ✅ | ✅ | ✅ | ✅ |
 | drawer | ✅ | ✅ | ✅ | ✅ |
-| spot | — | — | ✅ | — |
-| split | — | — | — | — |
-| ink | — | — | — | — |
+| spot | ✅ | ✅ | ✅ | ✅ |
+| split | ✅ | ✅ | —（无标签） | ✅ |
+| ink | ✅ | ✅ | —（无标签） | ✅ |
 
-> `nav-types.uts` 中「仅 expand/split 生效」的旧注释与实现不符（split 实际未接入），已按代码修正为上方矩阵。
+> v1.2.0 补齐：island / orbit 单项 `iconSize`、expand 选中标签 `labelColor`；并新增 `items[].iconText` 字符/emoji 图标。`iconImage` 图片图标明确不支持（uni-app x 原生 canvas `drawImage` 需 `Image` 元素而非路径/URI）。
 
 ### 3.3 示例页调试入口
 

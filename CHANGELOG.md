@@ -3,6 +3,28 @@
 本文件记录用户可见的行为变化（[Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格）。
 插件包内的版本记录另见 `uni_modules/dange-mx-bottom-nav/changelog.md`。
 
+## [1.2.0] - 2027-01-01
+
+### 新增
+- 自定义图标：`items[].iconText` 支持字符/emoji 图标（按选中状态着色，emoji 彩色字形不受状态色控制）；内置矢量图标由 5 枚扩到 12 枚（新增 `search / cart / category / notice / setting / play / star`）。
+- 主题款级特有色 token（13 个，均为可选；不传保持各款现状默认）：`glowColor`、`haloColor`（island）、`lineFarColor`（line）、`lensColor`、`glassTint`（lens）、`faceColor`、`trayColor`（flip）、`tileColor`（orbit）、`cardColors`、`linerColor`（drawer）、`coneColor`、`stripColor`（spot）、`inkColor`（ink）。
+- `reducedMotion` prop：减弱动效开关（true 时切换直接落终态，等价 `motion=false`）。
+- `preset="auto"`：跟随系统深浅色（App 监听系统主题 `osTheme`，Web / 小程序监听宿主主题 `hostTheme`，Web 初始值读 `prefers-color-scheme`；暗色用 `dark` 预设，亮色用 `light`）。
+- 示例页调试参数：`reducedMotion=1`、`preset=auto`。
+
+### 优化
+- `items` 单项覆盖在 10 款上统一：`island` / `orbit` 新增单项 `iconSize` 支持；`expand` 选中标签支持单项 `labelColor`。
+- 01 `expand` 长标签自适应：胶囊宽度按字符类别估算文案宽度自适应加宽（上限不超出条体右缘），仍放不下时先缩放字号（下限 0.72×）再截断加 `…`；右侧槽位位移与命中中心随实际胶囊宽同步；常规短标签保持 226 宽零回归（Android 原生 canvas `measureText` 首帧返回 0 且不稳定，故不依赖 `measureText`）。
+
+### 修复
+- 自定义主题下 08 `spot` 条体渐变发绿：`rgba(...)` 颜色被 `parseHexColor` 按 hex 解析出错通道；现 `parseHexColor` 统一支持 `#hex / rgb() / rgba()`。
+- 自定义主题下 04 `lens` 透镜下半部分变黑：`lerpColor()` 产出的 `rgb()` 串传入只认 hex 的 `withAlpha2`；本地 helper 改为复用统一颜色解析。
+- 自定义主题下 02 `island` 条体描边出现亮绿色（同上的 `rgb()` 串解析问题，随统一解析修复）。
+
+### 文档
+- 明确 `iconImage` 图片图标暂不支持（uni-app x 原生 canvas `drawImage` 需要 `Image` 元素而非路径/URI，跨端无法统一实现），请用内置图标或 `iconText`。
+- 明确 `iconText` 的 emoji 限制（状态色不生效；Android 原生 canvas 实测部分 emoji 如 ⭐ 不渲染，推荐单色字符）。
+
 ## [1.1.0] - 2027-01-01
 
 ### 新增

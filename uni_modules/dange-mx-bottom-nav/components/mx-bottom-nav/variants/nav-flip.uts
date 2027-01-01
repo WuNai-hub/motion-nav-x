@@ -18,7 +18,7 @@
 
 import { MXNavFrame, MXNavItem, MXNavVariantSpec, ResolvedTheme } from '../nav-types.uts'
 import { clamp01, clamp, lerp, resolveSlots, paddedSlots, lerpColor, roundRectPath, safeScale } from '../nav-math.uts'
-import { drawNavIcon, navIconNaturalSize } from '../nav-icons.uts'
+import { drawNavItemIcon, navItemNaturalSize } from '../nav-icons.uts'
 
 const Y_OFF = 200.0
 
@@ -208,9 +208,9 @@ function drawShellAndTray(ctx: CanvasRenderingContext2D, theme: ResolvedTheme): 
   ctx.fillStyle = 'rgba(120,105,85,0.30)'
   ctx.fill()
 
-  // 托盘（内部深色；纯色 + 顶部暗带，省掉大块渐变光栅化）
-  const trayFill = theme.isDefault ? '#2c2925' : lerpColor(theme.barColorTo, '#000000', 0.42)
-  const trayFill2 = theme.isDefault ? '#211f21' : lerpColor(theme.barColorTo, '#000000', 0.55)
+  // 托盘（内部深色；纯色 + 顶部暗带，省掉大块渐变光栅化）；自定义主题可用 trayColor 单独指定
+  const trayFill = theme.isDefault ? '#2c2925' : theme.trayColor
+  const trayFill2 = theme.isDefault ? '#211f21' : lerpColor(theme.trayColor, '#000000', 0.224)
   roundRectPath(ctx, gTrayX, gTrayY, gTrayW, gTrayH, TRAY_R)
   ctx.fillStyle = trayFill
   ctx.fill()
@@ -270,7 +270,6 @@ function goldGradient(ctx: CanvasRenderingContext2D, theme: ResolvedTheme): Canv
 
 /** 画一块磁贴（正面 + 斜面 + 底唇 + 图标/标签），cx 为磁贴中心 x，active 判断金/白面 */
 function drawTileFace(ctx: CanvasRenderingContext2D, cx: number, active: boolean, item: MXNavItem, liftY: number, theme: ResolvedTheme): void {
-  const icon = item.icon
   const label = item.label
   const x0 = cx - TILE_W * 0.5
   const top = gTileTop + liftY
@@ -299,7 +298,7 @@ function drawTileFace(ctx: CanvasRenderingContext2D, cx: number, active: boolean
     ctx.restore()
   } else {
     roundRectPath(ctx, x0, top, TILE_W, faceH, TILE_R)
-    const idleFace = theme.isDefault ? '#f3f0e9' : lerpColor(theme.barColorFrom, '#000000', 0.06)
+    const idleFace = theme.isDefault ? '#f3f0e9' : theme.faceColor
     ctx.fillStyle = idleFace
     ctx.fill()
     // 底部略暗的薄带（替代整块竖向渐变）
@@ -332,7 +331,7 @@ function drawTileFace(ctx: CanvasRenderingContext2D, cx: number, active: boolean
   const iconColor = item.color != null ? item.color : (theme.isDefault ? COLOR_ICON : theme.inactiveColor)
   const selIconColor = item.activeColor != null ? item.activeColor : (theme.isDefault ? COLOR_ICON_SEL : lerpColor(theme.activeColor, '#000000', 0.72))
   if (active) {
-    drawNavIcon(ctx, icon, cx, gIconCYSel + liftY, navIconNaturalSize(icon, base * 1.13), selIconColor, swSel)
+    drawNavItemIcon(ctx, item, cx, gIconCYSel + liftY, navItemNaturalSize(item, base * 1.13), selIconColor, swSel)
     ctx.font = labelFont(theme)
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
@@ -340,7 +339,7 @@ function drawTileFace(ctx: CanvasRenderingContext2D, cx: number, active: boolean
     ctx.fillStyle = labelColor
     ctx.fillText(label, cx, gLabelCY + liftY)
   } else {
-    drawNavIcon(ctx, icon, cx, gIconCY + liftY, navIconNaturalSize(icon, base), iconColor, swBase)
+    drawNavItemIcon(ctx, item, cx, gIconCY + liftY, navItemNaturalSize(item, base), iconColor, swBase)
   }
 }
 

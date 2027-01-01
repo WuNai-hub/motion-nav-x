@@ -1,6 +1,6 @@
 # 跨平台适配进度（motion-nav-x）
 
-> 最近更新：2026-12-31。目标平台：Android/iOS App（uni-app x）、Web（Chrome/Safari）、微信小程序、支付宝小程序、鸿蒙；多语言与经典 uni-app 单列。
+> 最近更新：2027-01-01（v1.2.0 改动验证见 §v1.2.0）。目标平台：Android/iOS App（uni-app x）、Web（Chrome/Safari）、微信小程序、支付宝小程序、鸿蒙；多语言与经典 uni-app 单列。
 
 ## 状态总览
 
@@ -67,8 +67,29 @@
   - 备注：`cli launch app-harmony --pageQuery` 在入口页为 `pages/index/index` 时不会带参数（编译器 `entryPageQuery` 仅在目标页非默认入口时生成），调试带参页面可用 `pages.json` 的 `condition` 或非入口页路径；验证后临时 `condition` 未写入仓库。
   - 未覆盖：HarmonyOS 真机 / 手机形态模拟器（本次只有 2in1 窗口形态模拟器），lens 真模糊在鸿蒙上不启用（同 Android 走半透明玻璃底）。
 
+## v1.2.0 改动验证（2027-01-01）
+
+本轮新增/改动集中在共享层（`nav-types` / `nav-math` / `nav-icons` / `nav-registry` / 10 款 variants / 宿主 uvue / 示例页），按平台实测如下：
+
+| 平台 | 本轮验证 | 备注 |
+|---|---|---|
+| Android 真机（REP-AN00 / Android 15） | ✅ 运行验证 | 新图标 + `iconText="★"`、13 个款级特有色（flip / drawer / spot / orbit / ink / lens / line / island）、expand 长标签（ja「チャット」加宽完整显示 / 7 字省略号）与按新胶囊宽换算的点击命中、`preset="auto"` 随系统深浅色实时切换（`cmd uimode night yes/no`，已复原）；默认 `line` 与基线图对照目检一致 |
+| iOS 模拟器（iPhone 16 Pro / iOS 18.6） | ✅ 运行验证 | 默认 island 正常；expand 组合（search/cart/category/notice + `iconText="★"` + 长标签「チャット」）渲染与胶囊加宽正常 |
+| Web（Chromium / agent-browser 390×844） | ✅ 运行验证 | 自定义图标 + `iconText` + glow/halo 无报错；expand ja 长标签与点击命中通过；`preset="auto"` 初始 `prefers-color-scheme: dark` 与运行中 `set media dark/light` 均正确切换 |
+| 微信小程序 / 支付宝小程序 | ✅ 编译通过（`cli launch ... --compile true`） | 本轮未做运行态二次全量复测 |
+| 鸿蒙 | ✅ 编译通过（App 分支与 Android 共用，Android 实测） | 本轮未做运行态二次复测 |
+
+本轮平台差异发现与处理：
+
+- Android 原生 canvas `ctx.measureText` 首帧恒返回 0、后续返回不稳定宽度 → expand 长标签改为按字符类别的等宽估算（跨端结果一致、可复现），不依赖 `measureText`。
+- 自定义主题 `rgba(...)` / `rgb()` 颜色被 `parseHexColor` 当 hex 解析导致通道错误（Android 上表现为 spot 条体变绿、lens 下半黑块、island 条体描边变亮绿）→ `parseHexColor` 统一支持 `#hex / rgb() / rgba()`；`lens` 的 `withAlpha2` 复用统一解析；`spot` 的 `rgbTripletOf` 接受 `rgb()` 串。该类问题为 v1.1 纯自定义主题路径遗留（默认主题无影响）。
+- Web 实测 `uni.getSystemInfoSync().hostTheme` 为 undefined（`onHostThemeChange` 监听可用）→ `preset="auto"` 在 Web 初始值改读 `window.matchMedia('(prefers-color-scheme: dark)')`。
+- Android 原生 canvas 实测部分 emoji（⭐ U+2B50）`fillText` 不渲染，单色字符（★ U+2605）正常 → `iconText` 文档建议单色字符或内置图标。
+- `iconImage` 图片图标评估结论：uni-app x 原生 canvas `drawImage` 签名为 `Image` 元素（`UniImageElement`）而非路径/URI，小程序 2D canvas 又需各自 `createImage()`，跨端无法用同一 API 统一实现 → v1.2.0 不支持，文档明示。
+
 ## 下一步
 
 1. 鸿蒙真机/手机模拟器（可选）：在 HarmonyOS 手机设备上复测 10 款与场景页/tabbar 点击（当前以 2in1 模拟器验证）。
 2. 多语言（已落地基础能力）：`locale` prop + 示例页 `?locale=` / `?lang=` 调试入口；可按需补充更多语言。
 3. 支付宝真机（可选）：在支付宝真机上复测场景页 / tabbar 与长按/快速连点等交互细节。
+4. 下个版本候选：非 5 项（3–5 项）布局适配、Badge 红点/角标、iOS 真机补测。

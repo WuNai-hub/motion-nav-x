@@ -30,9 +30,9 @@ import { SPEC_INK, drawInk } from './variants/nav-ink.uts'                      
  * └──────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
  */
 
-import { MXNavFrame, MXNavVariantSpec } from './nav-types.uts'
+import { MXNavFrame, MXNavItem, MXNavVariantSpec, ResolvedTheme } from './nav-types.uts'
 import { resolveSlots, paddedSlots, roundRectPath } from './nav-math.uts'
-import { SPEC_EXPAND, drawExpand, EXPAND_SHIFT } from './variants/nav-expand.uts'
+import { SPEC_EXPAND, drawExpand, EXPAND_SHIFT, expandHitShift } from './variants/nav-expand.uts'
 import { SPEC_ISLAND, drawIsland } from './variants/nav-island.uts'
 import { SPEC_LINE, drawLineVariant } from './variants/nav-line.uts'
 import { SPEC_LENS, drawLens } from './variants/nav-lens.uts'
@@ -198,17 +198,24 @@ export function drawNav(variant: string, ctx: CanvasRenderingContext2D, frame: M
   drawPlaceholder(ctx, variant, frame)
 }
 
+/** 01 expand：当前选中项下的右侧槽位右移量（长标签自适应胶囊宽后与绘制保持一致；默认短标签 = EXPAND_SHIFT） */
+export function getNavExpandShift(ctx: CanvasRenderingContext2D | null, items: MXNavItem[], selectedIndex: number, theme: ResolvedTheme): number {
+  return expandHitShift(ctx, items, selectedIndex, theme)
+}
+
 /**
  * 点击命中用的槽位中心 x（逻辑 px）。
- * 默认 = spec.slots 按 items 数量解析；01 伸缩标签因「选中后右侧槽位整体右移 124」需要覆盖。
+ * 默认 = spec.slots 按 items 数量解析；01 伸缩标签因「选中后右侧槽位整体右移」需要覆盖，
+ * expandShift 由 getNavExpandShift 按当前选中项标签实测得出（<0 = 回退默认 EXPAND_SHIFT）。
  * padX：与绘制一致的 paddingX 内缩（01/06/09 绘制未内缩槽位，不应用）。
  */
-export function getNavHitCenters(variant: string, spec: MXNavVariantSpec, itemCount: number, selectedIndex: number, padX: number = 0.0): number[] {
+export function getNavHitCenters(variant: string, spec: MXNavVariantSpec, itemCount: number, selectedIndex: number, padX: number = 0.0, expandShift: number = -1.0): number[] {
   let base = resolveSlots(spec.slots, itemCount)
   if (variant == 'expand') {
+    const shift = expandShift >= 0.0 ? expandShift : EXPAND_SHIFT
     const shifted: number[] = []
     for (let i = 0; i < base.length; i++) {
-      shifted.push(base[i] + (i > selectedIndex ? EXPAND_SHIFT : 0.0))
+      shifted.push(base[i] + (i > selectedIndex ? shift : 0.0))
     }
     return shifted
   }

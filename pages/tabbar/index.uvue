@@ -290,7 +290,7 @@
       variant.value = variantStr
     }
     const presetStr = pageQueryString(options, 'preset', '')
-    if (presetStr == 'dark' || presetStr == 'brand') {
+    if (presetStr == 'dark' || presetStr == 'brand' || presetStr == 'auto') {
       preset.value = presetStr
     }
     const themeStr = pageQueryString(options, 'theme', '')

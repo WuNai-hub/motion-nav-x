@@ -1,5 +1,17 @@
 # 更新记录
 
+## 1.2.0（2027-01-01）
+
+- 新增 `items[].iconText` 字符/emoji 图标（取代 `icon`，按状态色 fillText 绘制；emoji 彩色字形不受状态色控制）
+- 内置矢量图标由 5 枚扩到 12 枚：新增 search / cart / category / notice / setting / play / star
+- 新增 13 个款级特有色主题 token：glowColor / haloColor（island）、lineFarColor（line）、lensColor / glassTint（lens）、faceColor / trayColor（flip）、tileColor（orbit）、cardColors / linerColor（drawer）、coneColor / stripColor（spot）、inkColor（ink）
+- 新增 `reducedMotion` prop（减弱动效，等价 motion=false）
+- 新增 `preset="auto"`：跟随系统深浅色（App 监听 osTheme，Web / 小程序监听 hostTheme，Web 初始值读 prefers-color-scheme）
+- 单项覆盖统一：island / orbit 支持单项 iconSize，expand 选中标签支持单项 labelColor
+- 01 expand 长标签自适应：胶囊按文案宽度加宽（不超出条体右缘），超限先缩字号（下限 0.72×）再省略号；右侧槽位位移与点击命中同步
+- 修复自定义主题下 08 spot 条体变绿、04 lens 下半黑块、02 island 条体描边变亮绿（rgba()/rgb() 颜色被按 hex 解析）
+- 图片图标 iconImage 暂不支持（请用内置图标或 iconText）
+
 ## 1.1.0（2027-01-01）
 
 - 新增 `locale` prop 与内置多语言默认项（zh-Hans / zh-Hant / en / ja / ko）；传自定义 `items` 时仍以 `items` 为准

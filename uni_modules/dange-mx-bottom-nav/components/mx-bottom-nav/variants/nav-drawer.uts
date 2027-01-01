@@ -14,7 +14,7 @@
 
 import { MXNavFrame, MXNavItem, MXNavVariantSpec, ResolvedTheme } from '../nav-types.uts'
 import { clamp01, clamp, lerp, easeInOutSine, resolveSlots, paddedSlots, lerpColor, parseHexColor, roundRectPath } from '../nav-math.uts'
-import { drawNavIcon, drawNavBookmarkTopLine, navIconNaturalSize } from '../nav-icons.uts'
+import { drawNavBookmarkTopLine, drawNavItemIcon, hasCustomIconText, navItemNaturalSize } from '../nav-icons.uts'
 
 const Y_OFF = 150.0
 
@@ -106,12 +106,12 @@ let gFaceTopC: CanvasGradient | null = null
 
 function ensureDrawerCustom(ctx: CanvasRenderingContext2D, theme: ResolvedTheme): void {
   if (gCustomKey == theme.key && gLinerC != null && gFaceC != null && gLinerTopC != null && gFaceTopC != null) return
-  // 内衬：由条体色加深派生灰调
-  const lb = theme.barColor
+  // 内衬：linerColor 为主色（未显式传入时 resolveTheme 已按原规则由 barColor 加深派生）
+  const lc = theme.linerColor
   const liner = ctx.createLinearGradient(gLinerX, 0.0, gLinerX + gLinerW, 0.0)
-  liner.addColorStop(0.0, lerpColor(lb, '#000000', 0.50))
-  liner.addColorStop(0.35, lerpColor(lb, '#000000', 0.44))
-  liner.addColorStop(1.0, lerpColor(lb, '#000000', 0.36))
+  liner.addColorStop(0.0, lerpColor(lc, '#000000', 0.06))
+  liner.addColorStop(0.35, lc)
+  liner.addColorStop(1.0, lerpColor(lc, '#ffffff', 0.08))
   const linerTop = ctx.createLinearGradient(0.0, gLinerY, 0.0, gLinerY + 26.0)
   linerTop.addColorStop(0.0, 'rgba(255,255,255,0.16)')
   linerTop.addColorStop(1.0, 'rgba(255,255,255,0.0)')
@@ -339,10 +339,15 @@ function lerpHexColor(a: string, b: string, t: number): string {
   return '#' + hex2(Math.round(lerp(ca[0], cb[0], k))) + hex2(Math.round(lerp(ca[1], cb[1], k))) + hex2(Math.round(lerp(ca[2], cb[2], k)))
 }
 
-/** 卡基色：单项 item.activeColor/color 优先，其次主题 inactive→active 随 e 过渡（始终为 hex） */
-function cardBaseColor(e: number, item: MXNavItem, theme: ResolvedTheme): string {
+/** 卡基色：单项 item.activeColor/color 优先，其次 cardColors 色板，最后主题 inactive→active 随 e 过渡（始终为 hex） */
+function cardBaseColor(e: number, item: MXNavItem, theme: ResolvedTheme, index: number): string {
   if (e >= 0.5 && item.activeColor != null) return item.activeColor
   if (e < 0.5 && item.color != null) return item.color
+  if (theme.cardColors.length > 0) {
+    const top = theme.cardColors[index % theme.cardColors.length]
+    const low = lerpHexColor(top, '#000000', 0.12)
+    return lerpHexColor(low, top, clamp01(e))
+  }
   return lerpHexColor(theme.inactiveColor, theme.activeColor, clamp01(e))
 }
 
@@ -440,13 +445,19 @@ function drawCard(ctx: CanvasRenderingContext2D, index: number, cx: number, e: n
     ctx.save()
     ctx.translate(0.0, top)
     roundRectPath(ctx, x0, 0.0, w, bottom - top, r)
-    const cb = cardBaseColor(e, item, theme)
+    const cb = cardBaseColor(e, item, theme, index)
     ctx.fillStyle = (theme.isDefault && !hasItemCardColor) ? cardMainGradient(ctx, index) : cardMainGradientCustom(ctx, cb)
     ctx.fill()
     ctx.restore()
   } else {
     roundRectPath(ctx, x0, top, w, bottom - top, r)
-    ctx.fillStyle = (theme.isDefault && !hasItemCardColor) ? cardBottomColor(index) : lerpColor(cardBaseColor(e, item, theme), '#000000', 0.12)
+    if (theme.isDefault && !hasItemCardColor) {
+      ctx.fillStyle = cardBottomColor(index)
+    } else if (theme.cardColors.length > 0 && item.color == null) {
+      ctx.fillStyle = cardBaseColor(e, item, theme, index)
+    } else {
+      ctx.fillStyle = lerpColor(cardBaseColor(e, item, theme, index), '#000000', 0.12)
+    }
     ctx.fill()
     // 顶部柔光带
     roundRectPath(ctx, x0 + 3.0, top + 2.0, w - 6.0, 26.0, 10.0)
@@ -476,10 +487,10 @@ function drawCard(ctx: CanvasRenderingContext2D, index: number, cx: number, e: n
   const iconCy = top + ICON_DY
   const iconColor = theme.isDefault ? COLOR_ICON : theme.labelColor
   const swIcon = theme.iconStrokeWidth
-  if (item.icon == 'bookmark') {
-    drawNavBookmarkTopLine(ctx, cx, iconCy, navIconNaturalSize(item.icon, iconSize), iconColor, swIcon)
+  if (!hasCustomIconText(item) && item.icon == 'bookmark') {
+    drawNavBookmarkTopLine(ctx, cx, iconCy, navItemNaturalSize(item, iconSize), iconColor, swIcon)
   } else {
-    drawNavIcon(ctx, item.icon, cx, iconCy, navIconNaturalSize(item.icon, iconSize), iconColor, swIcon)
+    drawNavItemIcon(ctx, item, cx, iconCy, navItemNaturalSize(item, iconSize), iconColor, swIcon)
   }
 
   // 选中标签 + 细分隔线

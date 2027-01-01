@@ -27,7 +27,7 @@
 
 import { MXNavFrame, MXNavItem, MXNavVariantSpec, ResolvedTheme } from '../nav-types.uts'
 import { clamp01, clamp, lerp, easeInOutSine, smoothstep, withAlpha, lerpColor, resolveSlots, paddedSlots, roundRectPath } from '../nav-math.uts'
-import { drawNavIcon, drawNavBookmarkTopLine } from '../nav-icons.uts'
+import { drawNavBookmarkTopLine, drawNavItemIcon, hasCustomIconText } from '../nav-icons.uts'
 
 // ---- 画布 / 条 / 岛 / 标签几何（逻辑 px = 原始 px，y 上移 Y_OFF）
 const Y_OFF = 170.0
@@ -128,7 +128,7 @@ let gHaloStrokeLut: string[] = HALO_STROKE_LUT
 function glowLut(theme: ResolvedTheme): string[][] {
   if (theme.isDefault) return GLOW_LUT
   if (gGlowKey != theme.key) {
-    const c = theme.indicatorColor
+    const c = theme.glowColor
     const out: string[][] = []
     for (let i = 0; i < GLOW_LUT_SIZE; i++) {
       const glow = i / (GLOW_LUT_SIZE - 1)
@@ -147,16 +147,16 @@ function glowLut(theme: ResolvedTheme): string[][] {
 }
 
 function haloLuts(theme: ResolvedTheme): string[][] {
-  // 返回 [fillLut, strokeLut]，默认路径为原常量数组
+  // 返回 [fillLut, strokeLut]，默认路径为原常量数组；自定义用 haloColor（fill 略调亮）
   if (theme.isDefault) return [HALO_FILL_LUT, HALO_STROKE_LUT]
   if (gHaloFillKey != theme.key) {
-    const c = lerpColor(theme.indicatorColor, '#ffffff', 0.35)
+    const c = lerpColor(theme.haloColor, '#ffffff', 0.1875)
     const fill: string[] = []
     const stroke: string[] = []
     for (let i = 0; i < HALO_LUT_SIZE; i++) {
       const h = i / (HALO_LUT_SIZE - 1)
       fill.push(withAlpha(c, 0.055 * h))
-      stroke.push(withAlpha(lerpColor(theme.indicatorColor, '#ffffff', 0.2), 0.17 * h))
+      stroke.push(withAlpha(theme.haloColor, 0.17 * h))
     }
     gHaloFillLut = fill
     gHaloStrokeLut = stroke
@@ -317,18 +317,17 @@ function selIconSize(icon: string): number {
   return 58.0
 }
 
-/** 主题 iconSize 以 52.8 为基准等比缩放各图标的自然尺寸（默认 1.0 倍） */
-function sizeScaleOf(theme: ResolvedTheme): number {
-  return theme.isDefault ? 1.0 : theme.iconSize / ICON_SIZE_BASE
-}
-
-/** 02 的 bookmark 顶部带短横线，其余图标复用通用实现 */
-function drawIcon02(ctx: CanvasRenderingContext2D, icon: string, cx: number, cy: number, size: number, color: string, strokeWidth: number): void {
-  if (icon == 'bookmark') {
+/** 02 的 bookmark 顶部带短横线，其余图标复用通用实现；字符/emoji 图标（iconText）直接绘制 */
+function drawIcon02(ctx: CanvasRenderingContext2D, item: MXNavItem, cx: number, cy: number, size: number, color: string, strokeWidth: number): void {
+  if (hasCustomIconText(item)) {
+    drawNavItemIcon(ctx, item, cx, cy, size, color, strokeWidth)
+    return
+  }
+  if (item.icon == 'bookmark') {
     drawNavBookmarkTopLine(ctx, cx, cy, size, color, strokeWidth)
     return
   }
-  drawNavIcon(ctx, icon, cx, cy, size, color, strokeWidth)
+  drawNavItemIcon(ctx, item, cx, cy, size, color, strokeWidth)
 }
 
 /** 边缘槽（首/尾）静止时缺口碗口收窄，中间槽为宽碗口 */
@@ -541,7 +540,6 @@ export function drawIsland(ctx: CanvasRenderingContext2D, frame: MXNavFrame): vo
   }
   const cy = gRestCY - lift
   const r = ISLAND_R + 0.9 * clamp01(lift / 15.0) + 1.4 * bounce
-  const sizeScale = sizeScaleOf(theme)
   const swLight = theme.iconStrokeWidth
   const swSel = theme.isDefault ? STROKE_SEL : theme.iconStrokeWidth * (STROKE_SEL / STROKE_LIGHT)
 
@@ -579,8 +577,10 @@ export function drawIsland(ctx: CanvasRenderingContext2D, frame: MXNavFrame): vo
   // ================================================================ 3. 未选中图标（浅青白；02 未选中的 bookmark 无顶部短横线）
   for (let i = 0; i < count; i++) {
     if (i == hiddenLight) continue
-    const ic = items[i].icon
-    drawNavIcon(ctx, ic, slots[i], gIconCY, unselIconSize(ic) * sizeScale, unselIconColor(items[i], theme), swLight)
+    const it = items[i]
+    const base = it.iconSize != null ? it.iconSize : theme.iconSize
+    const sz = hasCustomIconText(it) ? base : unselIconSize(it.icon) * base / ICON_SIZE_BASE
+    drawIcon02(ctx, it, slots[i], gIconCY, sz, unselIconColor(it, theme), swLight)
   }
 
   // 落在缺口镂空内的图标被压暗成「幽灵」（实测：镂空里的浅色图标只剩 ~58% 强度）
@@ -668,6 +668,8 @@ export function drawIsland(ctx: CanvasRenderingContext2D, frame: MXNavFrame): vo
 
   // ================================================================ 9. 浮岛 + 岛内深墨绿图标
   drawIslandBody(ctx, cx, cy, r, theme)
-  const selIc = items[islandIconIndex].icon
-  drawIcon02(ctx, selIc, cx, cy - 0.5, selIconSize(selIc) * sizeScale, selIconColor(items[islandIconIndex], theme), swSel)
+  const selItem = items[islandIconIndex]
+  const sbase = selItem.iconSize != null ? selItem.iconSize : theme.iconSize
+  const ssize = hasCustomIconText(selItem) ? sbase * 1.1 : selIconSize(selItem.icon) * sbase / ICON_SIZE_BASE
+  drawIcon02(ctx, selItem, cx, cy - 0.5, ssize, selIconColor(selItem, theme), swSel)
 }

@@ -1,5 +1,6 @@
 /**
- * 五枚通用底部导航图标（home / discover / message / bookmark / person）。
+ * 通用底部导航图标（12 枚内置矢量：home / discover / message / bookmark / person /
+ * search / cart / category / notice / setting / play / star），以及字符/emoji 图标绘制。
  *
  * 并按统一规范做过比例微调：
  * - 统一 lineCap/lineJoin = 'round'，描边宽度由调用方按款传入（如 01 未选中 4.6px、选中约 5.6px）。
@@ -12,11 +13,18 @@
  *     message  : 框 100×100，中心 (50, 50)（气泡主体居中，尾巴向左下探出）
  *     bookmark : 框 100×115，中心 (50, 57.5)（最大边是高度）
  *     person   : 框 100×108，中心 (50, 54)（圆头 + 肩弧，肩比头宽约 1.83 倍 ≈ 实测 0.92 宽高比）
+ *     其余 7 枚 : 框 100×100，中心 (50, 50)
  *
  * 注意：bookmark 有两种形态——02 浮岛让位顶部带「上部短横线」，其余款为
  * 「书签带 + 内凹 V 口」（无短横线）；默认按后者绘制，置 BOOKMARK_TOP_LINE = true
  * 可切换为带横线版本。
+ *
+ * 自定义图标：item.iconText 非空时（v1.2.0 起）由 drawNavItemIcon 用 fillText 绘制字符/emoji，
+ * 不再走内置矢量；内置矢量可通过 name 选 12 枚之一。
  */
+
+import { MXNavItem } from './nav-types.uts'
+import { roundRectPath } from './nav-math.uts'
 
 // 参考描边（单位）：仅用于说明，实际描边由 strokeWidth 决定
 const HOME_BOX_W = 100.0
@@ -38,13 +46,37 @@ const PERSON_BOX_H = 108.0
 
 const BOOKMARK_TOP_LINE = false
 
-/** 各图标相对 base 的天然尺寸系数（让五枚图标在视觉重量上保持均衡） */
+/** 各图标相对 base 的天然尺寸系数（让各图标在视觉重量上保持均衡） */
 export function navIconNaturalSize(icon: string, base: number): number {
   if (icon == 'discover') return base * 1.04
   if (icon == 'message') return base * 1.08
   if (icon == 'bookmark') return base * 0.97
   if (icon == 'person') return base * 1.05
+  if (icon == 'category') return base * 0.98
+  if (icon == 'notice') return base * 1.02
+  if (icon == 'play') return base * 1.04
+  if (icon == 'star') return base * 1.02
   return base
+}
+
+/** 是否使用字符/emoji 图标（iconText 非空） */
+export function hasCustomIconText(item: MXNavItem): boolean {
+  return item.iconText != null && item.iconText.length > 0
+}
+
+/** 单项图标自然尺寸：字符图标直接用 base；内置矢量按 navIconNaturalSize 取系数 */
+export function navItemNaturalSize(item: MXNavItem, base: number): number {
+  if (hasCustomIconText(item)) return base
+  return navIconNaturalSize(item.icon, base)
+}
+
+// 五角星顶点（中心 50,53；外半径 43 / 内半径 18.5；首点朝上）
+const STAR_PTS: number[] = []
+for (let i = 0; i < 10; i++) {
+  const ang = -Math.PI * 0.5 + i * Math.PI / 5.0
+  const rad = i % 2 == 0 ? 43.0 : 18.5
+  STAR_PTS.push(50.0 + Math.cos(ang) * rad)
+  STAR_PTS.push(53.0 + Math.sin(ang) * rad)
 }
 
 type IconMetrics = {
@@ -243,10 +275,160 @@ export function drawNavIcon(ctx: CanvasRenderingContext2D, name: string, cx: num
     return
   }
 
+  if (name == 'search') {
+    // 放大镜：圆 + 手柄
+    beginUnit()
+    ctx.arc(42.0, 42.0, 26.0, 0, Math.PI * 2, false)
+    endUnitStroke()
+    beginUnit()
+    ctx.moveTo(61.5, 61.5)
+    ctx.lineTo(86.0, 86.0)
+    endUnitStroke()
+    return
+  }
+
+  if (name == 'cart') {
+    // 购物车：车篮折线 + 两个轮子
+    beginUnit()
+    ctx.moveTo(8.0, 16.0)
+    ctx.lineTo(20.0, 16.0)
+    ctx.lineTo(29.0, 64.0)
+    ctx.lineTo(80.0, 64.0)
+    ctx.lineTo(90.0, 30.0)
+    ctx.lineTo(24.5, 30.0)
+    endUnitStroke()
+    beginUnit()
+    ctx.arc(38.0, 83.0, 6.5, 0, Math.PI * 2, false)
+    endUnitStroke()
+    beginUnit()
+    ctx.arc(72.0, 83.0, 6.5, 0, Math.PI * 2, false)
+    endUnitStroke()
+    return
+  }
+
+  if (name == 'category') {
+    // 分类：2×2 圆角方格
+    beginUnit()
+    roundRectPath(ctx, 11.0, 11.0, 33.0, 33.0, 8.0)
+    endUnitStroke()
+    beginUnit()
+    roundRectPath(ctx, 56.0, 11.0, 33.0, 33.0, 8.0)
+    endUnitStroke()
+    beginUnit()
+    roundRectPath(ctx, 11.0, 56.0, 33.0, 33.0, 8.0)
+    endUnitStroke()
+    beginUnit()
+    roundRectPath(ctx, 56.0, 56.0, 33.0, 33.0, 8.0)
+    endUnitStroke()
+    return
+  }
+
+  if (name == 'notice') {
+    // 铃铛：钟罩 + 顶部小柄 + 下方铃舌弧
+    beginUnit()
+    ctx.moveTo(25.0, 73.0)
+    ctx.lineTo(25.0, 47.0)
+    ctx.bezierCurveTo(25.0, 30.0, 36.0, 17.0, 50.0, 17.0)
+    ctx.bezierCurveTo(64.0, 17.0, 75.0, 30.0, 75.0, 47.0)
+    ctx.lineTo(75.0, 73.0)
+    ctx.closePath()
+    endUnitStroke()
+    beginUnit()
+    ctx.moveTo(50.0, 8.0)
+    ctx.lineTo(50.0, 17.0)
+    endUnitStroke()
+    beginUnit()
+    ctx.arc(50.0, 83.0, 8.0, Math.PI * 0.15, Math.PI * 0.85, false)
+    endUnitStroke()
+    return
+  }
+
+  if (name == 'setting') {
+    // 设置：三条滑杆 + 圆形滑块
+    beginUnit()
+    ctx.moveTo(10.0, 26.0)
+    ctx.lineTo(90.0, 26.0)
+    endUnitStroke()
+    beginUnit()
+    ctx.moveTo(10.0, 50.0)
+    ctx.lineTo(90.0, 50.0)
+    endUnitStroke()
+    beginUnit()
+    ctx.moveTo(10.0, 74.0)
+    ctx.lineTo(90.0, 74.0)
+    endUnitStroke()
+    beginUnit()
+    ctx.arc(35.0, 26.0, 8.0, 0, Math.PI * 2, false)
+    endUnitFill()
+    beginUnit()
+    ctx.arc(65.0, 50.0, 8.0, 0, Math.PI * 2, false)
+    endUnitFill()
+    beginUnit()
+    ctx.arc(42.0, 74.0, 8.0, 0, Math.PI * 2, false)
+    endUnitFill()
+    return
+  }
+
+  if (name == 'play') {
+    // 播放：圆角三角形
+    beginUnit()
+    ctx.moveTo(30.0, 14.0)
+    ctx.lineTo(86.0, 50.0)
+    ctx.lineTo(30.0, 86.0)
+    ctx.closePath()
+    endUnitStroke()
+    return
+  }
+
+  if (name == 'star') {
+    // 收藏星：五角星轮廓
+    beginUnit()
+    ctx.moveTo(STAR_PTS[0], STAR_PTS[1])
+    for (let i = 1; i < 10; i++) {
+      ctx.lineTo(STAR_PTS[i * 2], STAR_PTS[i * 2 + 1])
+    }
+    ctx.closePath()
+    endUnitStroke()
+    return
+  }
+
   // 未知图标兜底：圆角方框（不崩）
   beginUnit()
   ctx.arc(50.0, 50.0, 38.0, 0, Math.PI * 2, false)
   endUnitStroke()
+}
+
+/**
+ * 画一枚导航项图标（v1.2.0）：
+ * - item.iconText 非空 → 按当前颜色 fillText 绘制字符/emoji 图标（emoji 彩色字形不受 fillStyle 控制）；
+ * - 否则按 item.icon 画内置矢量（调用方已按 navItemNaturalSize 算好 size）。
+ */
+export function drawNavItemIcon(ctx: CanvasRenderingContext2D, item: MXNavItem, cx: number, cy: number, size: number, color: string, strokeWidth: number): void {
+  const t = item.iconText
+  if (t != null && t.length > 0) {
+    drawNavIconText(ctx, t, cx, cy, size, color)
+    return
+  }
+  drawNavIcon(ctx, item.icon, cx, cy, size, color, strokeWidth)
+}
+
+/** 字符/emoji 图标：居中 fillText；文字宽超过图标框时按比例缩小字号（单字符通常不触发） */
+function drawNavIconText(ctx: CanvasRenderingContext2D, text: string, cx: number, cy: number, size: number, color: string): void {
+  if (size <= 0 || text.length == 0) return
+  let fs = size * 0.92
+  ctx.save()
+  ctx.font = '500 ' + fs + 'px sans-serif'
+  const w = ctx.measureText(text).width
+  const maxW = size * 1.15
+  if (w > maxW && w > 0) {
+    fs = fs * maxW / w
+    ctx.font = '500 ' + fs + 'px sans-serif'
+  }
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillStyle = color
+  ctx.fillText(text, cx, cy)
+  ctx.restore()
 }
 
 /**

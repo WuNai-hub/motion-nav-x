@@ -55,9 +55,10 @@ cli launch app-ios --project <你的项目路径> \
 | `active=<key>` | 初始选中项：`home / discover / message / bookmark / person` |
 | `auto=1`（或 `auto=<ms>`） | 自动轮播切换，用于观察过渡动画 |
 | `motion=false`（或 `motion=0`） | 关闭切换动画，透传给组件（缺省 true） |
+| `reducedMotion=1`（或 `true`） | 单款展台：开启减弱动效（等价 `motion=false`） |
 | `theme=<JSON>` | 单款展台：把 JSON 绑定到组件 `:theme`（仅示例工程调试入口） |
-| `preset=dark\|brand` | 单款展台：内置预设（缺省 light = 现状默认） |
-| `items=<JSON>` | 单款展台：覆盖默认 5 项，数组元素可含 `color/activeColor/labelColor/iconSize` |
+| `preset=dark\|brand\|auto` | 单款展台：内置预设（缺省 light = 现状默认；`auto` 跟随系统深浅色） |
+| `items=<JSON>` | 单款展台：覆盖默认 5 项，数组元素可含 `iconText/color/activeColor/labelColor/iconSize`；`icon` 可用 12 个内置 id |
 | `scroll=<px>` | 总览页初始滚动位置（调试用） |
 
 总览页共 10 个展台，背景、文案与预期一致；为减轻模拟器压力，总览页只挂载视口附近的展台（每个 canvas 首次初始化在模拟器上约需 1.5–2s，真机应更快）。
@@ -83,16 +84,17 @@ cli launch app-ios --project <你的项目路径> \
 | 属性 | 类型 | 默认值 | 说明 |
 |---|---|---|---|
 | `variant` | string | `'expand'` | 款型 id，见下表 |
-| `items` | `MXNavItem[]` | 首页/发现/消息/收藏/我的 | 每项 `{ key, label, icon }`，`icon` 取 `home / discover / message / bookmark / person`；不传时按 `locale` 取内置语言；固定 5 项布局 |
+| `items` | `MXNavItem[]` | 首页/发现/消息/收藏/我的 | 每项 `{ key, label, icon }`，`icon` 取 12 个内置 id（`home / discover / message / bookmark / person / search / cart / category / notice / setting / play / star`），或提供 `iconText` 字符/emoji 图标；不传时按 `locale` 取内置语言；固定 5 项布局 |
 | `locale` | string | `''` | 未传 `items` 时的内置多语言标签：`zh-Hans`（默认）/ `zh-Hant` / `en` / `ja` / `ko`；传了自定义 `items` 则以 `items` 的 label 为准 |
 | `modelValue` | string | `''` | 当前选中项的 `key`，配合 `v-model` |
 | `motion` | boolean | `true` | 关闭后切换直接落到终态（无动画） |
+| `reducedMotion` | boolean | `false` | 减弱动效：true 时切换直接落终态，等价 `motion=false` |
 | `paused` | boolean | `false` | 暂停本实例动画（滚动/离屏冻结，恢复后续播） |
 | `renderScale` | number \| null | `null` | 渲染分辨率系数（高清优先默认 1.0 = 原生 dpr）；低档设备可传 0.8 / 0.6 降负载 |
-| `theme` | `MXNavTheme \| null` | `null` | 主题覆盖对象（18 个可选 token）；`null` = 各款内置默认（零回归） |
-| `preset` | string | `'light'` | 内置预设：`light`（= 现状默认）/ `dark` / `brand`；不跟随系统暗色 |
+| `theme` | `MXNavTheme \| null` | `null` | 主题覆盖对象（18 个全局 token + 13 个款级特有色 token）；`null` = 各款内置默认（零回归） |
+| `preset` | string | `'light'` | 内置预设：`light`（= 现状默认）/ `dark` / `brand` / `auto`（跟随系统深浅色：App 监听 `osTheme`，Web / 小程序监听 `hostTheme`，Web 初始值读 `prefers-color-scheme`） |
 
-`items` 每项除 `{ key, label, icon }` 外，可选覆盖字段：`color`（未选中主色）、`activeColor`（选中主色）、`labelColor`（标签色）、`iconSize`（图标基础边长，逻辑 px）。合并优先级：**款内置默认 < preset < theme < items 单项覆盖**。单项覆盖按款生效范围不同（如 spot 仅 `labelColor`，split/ink 暂未接入），以代码实现为准。
+`items` 每项除 `{ key, label, icon }` 外，可选字段：`iconText`（字符/emoji 图标，非空时优先于 `icon`）、`color`（未选中主色）、`activeColor`（选中主色）、`labelColor`（标签色，有标签的 7 款生效）、`iconSize`（图标基础边长，逻辑 px）。合并优先级：**款内置默认 < preset < theme < items 单项覆盖**。`color` / `activeColor` / `iconSize` 在 10 款均生效；`iconImage` 图片图标暂不支持（uni-app x 原生 canvas `drawImage` 需 `Image` 元素而非路径/URI，跨端无法统一实现）。
 
 **事件**
 
@@ -122,7 +124,7 @@ cli launch app-ios --project <你的项目路径> \
 
 不传 `theme` / `preset` 时逐像素等于各款现状配色（零回归）；合并优先级：**款内置默认 < `preset` < `theme` < `items` 单项覆盖**。
 
-### 主题 token（`theme` 对象，18 个字段全部可选）
+### 主题 token（`theme` 对象，18 个全局字段全部可选）
 
 | token | 类型 | 说明 |
 |---|---|---|
@@ -138,7 +140,25 @@ cli launch app-ios --project <你的项目路径> \
 | `heightScale` | number | 整体绘制高度等比缩放（默认 1.0，不单独拉伸圆形） |
 | `shadowIntensity` | number | 投影强度系数（0 = 关闭，1 = 现状） |
 
-> 变体级特有色（如 island 的浮岛/光环、line 的红线远端、lens 的玻璃底、flip 的磁贴/托盘、drawer 的卡色板等）在 `nav-math.uts` 的款默认表中随 `theme` 一并生效，字段名以 `nav-types.uts` / `nav-math.uts` 为准。
+### 款级特有色 token（13 个，全部可选；仅对应款生效，不传 = 现状默认 / 沿用原有派生规则）
+
+| token | 适用款 | 默认 | 说明 |
+|---|---|---|---|
+| `glowColor` | 02 island | `#55e0b9` | 浮岛周围柔光色 |
+| `haloColor` | 02 island | `#a8ead8` | 落位扩散光环色 |
+| `lineFarColor` | 03 line | `#e8cbc5` | 红线远端色（近端为 `indicatorColor`） |
+| `lensColor` | 04 lens | `#bcd5fc` | 透镜主体主色 |
+| `glassTint` | 04 lens | 空（自动） | 玻璃底 / 原生毛玻璃层底色（hex 或 rgba；空 = 由 `barColor` 派生 / 默认蓝玻璃） |
+| `faceColor` | 05 flip | `#f3f0e9` | 未选中磁贴正面色 |
+| `trayColor` | 05 flip | `#2c2925` | 托盘色 |
+| `tileColor` | 06 orbit | 空（自动） | 中央方块主色（空 = 由 `activeColor` 派生 / 默认薰衣草） |
+| `cardColors` | 07 drawer | 空（默认 5 色板） | 卡片色板（hex 数组，按项下标循环） |
+| `linerColor` | 07 drawer | `#666962` | 内衬色 |
+| `coneColor` | 08 spot | `#b0b8ff` | 光锥色（发光 / 柔光团跟随） |
+| `stripColor` | 08 spot | `#e9f2ff` | 灯条核心色 |
+| `inkColor` | 10 ink | 空（自动） | 墨滴基色（空 = 由 `activeColor` 派生 / 默认墨黑渐变） |
+
+> flip 外壳 / drawer 抽屉面 / split 白岛用 `barColor*`，expand 胶囊 / split 蓝圆 / flip 金面 / ink 墨色 / orbit 方块图标色用 `activeColor`。
 
 ### 内置预设（`preset`）
 
@@ -147,8 +167,9 @@ cli launch app-ios --project <你的项目路径> \
 | `light`（缺省） | = 各款现状默认，空覆盖 | — |
 | `dark` | 深色系款（02/04/06/08 等） | 条 `#1c1c22`、选中 `#f4f7ff`、未选中 `#9aa0ae`、指示器 `#a5b4ff` |
 | `brand` | 品牌色驱动示例（蓝） | 条 `#ffffff`、选中 `#2f6bff`、未选中 `#6b7280`、指示器 `#2f6bff` |
+| `auto` | 跟随系统深浅色 | 暗色系统用 `dark` 预设、亮色用 `light`；App 监听 `uni.onOsThemeChange`（初始读 `getSystemInfoSync().osTheme`），Web / 小程序监听 `uni.onHostThemeChange`（Web 初始读 `prefers-color-scheme`） |
 
-> `theme` 字段优先于 `preset`；预设不跟随系统暗色（uni-app x 能否读 `prefers-color-scheme` 未验证）。
+> `theme` 字段优先于 `preset`。
 
 ### 用法示例
 
@@ -177,7 +198,7 @@ cli launch app-ios --project <你的项目路径> \
 <!-- preset="brand" 同理；theme 字段优先于 preset -->
 ```
 
-> UTS 对 props 深度 watch 支持有限，更新 `theme` 时建议整体替换对象。示例页单款展台可用 `?theme=<JSON>&preset=dark|brand&items=<JSON>` 在线调试。
+> UTS 对 props 深度 watch 支持有限，更新 `theme` 时建议整体替换对象。示例页单款展台可用 `?theme=<JSON>&preset=dark|brand|auto&items=<JSON>&reducedMotion=1` 在线调试。
 > 主题解析在 props 变更时完成（每帧只读已解析主题），默认路径保持原有缓存快路径，非默认主题按签名键缓存。
 
 ### 10 款使用场景速览
@@ -223,6 +244,20 @@ cli launch app-ios --project <你的项目路径> \
 - **横屏**：本机 iOS 未安装 Simulator.app（无法 GUI 旋转）、Android 调试基座竖屏锁定（旋转后被信箱化，`wm size` 翻转亦受限）→ **真横屏未覆盖**，已在文档如实标注；组件已具备 resize 重排能力，待可旋转宿主复验。
 - **回归**：默认档（iPhone 16 Pro / Android 原生）与首轮基线逐像素对比 meanAbs ≤ 0.0013（阈值 0.05）；Android 点击命中抽验 island 4/4 命中（误差 ≤5px）。全量 lint 0 诊断。
 - **证据**：总档位矩阵、rect 记录与修复明细见 [`docs/screen-adaptation.md`](docs/screen-adaptation.md)，逐档截图见 `docs/preview/adaptation/`。
+
+### v1.2.0 验证记录（2027-01-01）
+
+- **Android 真机**（HONOR REP-AN00 / Android 15，1224×2700）：
+  - 默认主题零回归：`line` 单款展台（active=bookmark）与基线图 `docs/preview/device/android_perf_stage_line.png` 对照目检一致（图区 meanAbs ≈ 1.04，差异来自状态栏/抗锯齿）；`island` 默认渲染核对一致；
+  - 新功能：`island` 12 个内置新图标（search/cart/category/notice/setting/play/star 等）与 `iconText="★"` 正常；`flip` 的 `faceColor/trayColor/activeColor`、`drawer` 的 `cardColors/linerColor`、`spot` 的 `coneColor/stripColor`、`orbit` 的 `tileColor` + 单项 `iconSize`、`ink` 的 `inkColor` + `iconText`、`lens` 的 `lensColor/glassTint`、`line` 的 `lineFarColor` 均按预期生效；
+  - `expand` 长标签：`locale=ja`「チャット」胶囊自动加宽完整显示（不再裁切）；7 字自定义长标签「我的收藏夹列表」显示为「我的收藏…」，右侧槽位不重叠；按新胶囊宽换算点击命中，点中右邻槽位正确切换；缩回短标签后复原；
+  - `preset="auto"`：亮色系统下 = 默认；`adb shell cmd uimode night yes/no` 切换系统深浅色时组件运行中实时切换为 `dark` 预设 / 复原（已恢复系统原状 night=no）；
+  - 验证中发现并修复：自定义主题下 `spot` 条体渐变变绿（`rgba(...)` 被 `parseHexColor` 当 hex 解析）、`lens` 自定义主题下半黑块（`rgb()` 串传入只认 hex 的 `withAlpha2`）——已让 `parseHexColor` 统一支持 `#hex / rgb() / rgba()`，`lens` 本地 helper 复用同一解析；
+  - 另确认 Android 原生 canvas `ctx.measureText` 首帧恒返回 0、后续不稳定 → expand 自适应改用跨端一致的字符宽度估算。
+- **iOS 模拟器**（iPhone 16 Pro / iOS 18.6）：默认 island 正常；`expand` 组合验证（`locale=ja` + 自定义 items 含 search/cart/category/notice + `iconText="★"` + 长标签「チャット」）渲染与胶囊加宽正常。
+- **Web**（uni-app x Web VDOM，Chromium / agent-browser 390×844）：自定义图标 + `iconText` + glow/halo 渲染无报错；`expand&locale=ja` 长标签与点击命中（按加宽后槽位点到「保存」）通过；`preset="auto"` 初始 `prefers-color-scheme: dark` 即显示 dark 预设，运行中切换媒体主题实时生效（Web 端 `getSystemInfoSync().hostTheme` 实测为 undefined，初始值改用 `matchMedia` 兜底）。
+- **编译检查**：微信小程序 / 支付宝小程序 `cli launch --compile true` 编译成功；所有改动 `.uts` / `.uvue` 通过 `cli lsp lint` 0 诊断。
+- **未覆盖（本轮未回归）**：iOS 真机（用户暂缓）、鸿蒙 / 微信 / 支付宝运行态二次复测（本轮改动集中在共享层与条件编译，Android/iOS/Web 已实测，三端仅编译通过）。
 
 ### 性能实测（二轮终态，稳态中位数 ms/帧；`variant=<id>&auto=1200`，剔除首条预热后取末 5 条中位数）
 
@@ -276,19 +311,21 @@ source /tmp/mx-nav-perf/lib.sh; set_debug true; trap 'set_debug false' EXIT
 
 ## Tabbar 切换演示页
 
-`pages/tabbar/index` 是「点击底部导航切换上方内容界面」的完整示例（首页列表 / 发现宫格 / 消息会话 / 收藏空态 / 我的资料卡，5 屏结构不同），入口在总览页顶部「Tabbar 切换演示」卡片。支持页面参数 `variant` / `theme=<JSON>` / `preset=dark|brand` / `active=<key>` / `auto=<ms>`（调试用自动轮播）。
+`pages/tabbar/index` 是「点击底部导航切换上方内容界面」的完整示例（首页列表 / 发现宫格 / 消息会话 / 收藏空态 / 我的资料卡，5 屏结构不同），入口在总览页顶部「Tabbar 切换演示」卡片。支持页面参数 `variant` / `theme=<JSON>` / `preset=dark|brand|auto` / `active=<key>` / `auto=<ms>`（调试用自动轮播）。
 
 - 运行：`cli launch app-android --project <工程路径> --pagePath pages/tabbar/index`（iOS 同理 `--iosTarget simulator --deviceId <UDID>`）
 - 实测与证据截图：[docs/tabbar-demo.md](docs/tabbar-demo.md)、`docs/preview/tabbar-demo/`
 
 ## 已知偏差与限制（如实说明）
 
-- **图标为手绘矢量**：五枚图标按统一规范归一化后手绘；个别图标轮廓存在 ~1–3px 级适配差异（如 home 略矮、message 尾巴略长、person 头略大）；05/07 的 bookmark 带顶部短横线，01/04/09/10 不带（按各款分别适配）。
+- **图标为手绘矢量**：12 枚内置图标按统一规范归一化后手绘（home / discover / message / bookmark / person / search / cart / category / notice / setting / play / star）；个别图标轮廓存在 ~1–3px 级适配差异（如 home 略矮、message 尾巴略长、person 头略大）；05/07 的 bookmark 带顶部短横线，01/04/09/10 不带（按各款分别适配）。
 - **05 翻面** 用 canvas `scaleY` 压缩模拟 rotateX 180°，没有真实三维透视；实现了「压扁成横条再展开换面」的动效。
 - **04 的模糊** 在 iOS 由原生 `backdrop-filter` 层实现（Android 无真模糊，用 canvas 半透明玻璃底），展台背景的斜向光带用两个旋转半透明 view 模拟（视频原背景是更复杂的渐变光带）；透镜高光/厚度用径向+线性渐变叠层模拟。
 - **03 线尾残波、08 光锥弥散晕、10 墨滴颈部** 为近似模型：10 的颈部由沿连线重叠的圆链拼出（平滑收腰，但非 SDF/metaball 融合）；达到预期观感。
 - **性能**：见上方「性能实测」表——模拟器口径二轮终态 iOS 15.9–30.2ms/帧（均值 22.7）、Android 19.3–25.5ms/帧（均值 21.8，≤20ms 目标 blocked，软件渲染所致）；**Android 真机**（REP-AN00）动画帧间隔 15.8–16.6ms 全部跟住 60Hz vsync、janky 2.13%（高清默认 RES_SCALE=1.0）。冷启动首次动画有 1–3s 预热停顿。**Web**（Chromium/Safari）、**微信小程序**、**支付宝小程序**、**鸿蒙**（2in1 模拟器）已适配验证（10 款静止态 + 真实点击 + 场景页 / tabbar + 主题 / 多语言/重排）；iOS 与鸿蒙真机/手机形态未验证（详见 `docs/platform-adaptation.md`）。
-- **Canvas 自绘**：文字与图标无读屏语义；默认主题 = 各款现状配色（零回归），可通过 `theme` / `preset` / `items` 覆盖换色（见「主题与自定义」）；标签字体默认 `sans-serif` 中文回退，可用 `fontFamily` 变更但需双端复测居中。
+- **图标**：内置 12 枚手绘矢量图标（新增 `search / cart / category / notice / setting / play / star`）；`iconText` 字符/emoji 图标按状态色 fillText 绘制（emoji 彩色字形不受状态色控制；Android 原生 canvas 实测部分 emoji 如 ⭐ 不渲染，推荐单色字符如 ★ ♥ ♪）；`iconImage` 图片图标暂不支持。
+- **01 expand 长标签**：胶囊宽度按字符类别估算文案宽度（不依赖各端表现不一致的 `measureText`）自动加宽（不超出条体右缘），超限时先缩字号（下限 0.72×）再截断加 `…`；右侧槽位位移与命中中心同步按实际胶囊宽换算。
+- **Canvas 自绘**：文字与图标无读屏语义（可用 `reducedMotion` 提供减弱动效）；默认主题 = 各款现状配色（零回归），可通过 `theme` / `preset` / `items` 覆盖换色（见「主题与自定义」）；标签字体默认 `sans-serif` 中文回退，可用 `fontFamily` 变更但需双端复测居中。
 - 固定 5 项布局（槽位表按 5 项实测）；`items` 少于/多于 5 项会按首尾槽位均分槽位，但 02/05/06/07/09/10 的装饰几何按 5 项设计，建议只传 5 项。
 - 01 的「胶囊右侧槽位右移」与 06 的「环形槽位」各自覆盖了点击命中中心（`nav-registry.uts` → `getNavHitCenters`），其余款直接用槽位中心。
 
@@ -302,7 +339,7 @@ uni_modules/dange-mx-bottom-nav/    # ★发布主体（插件 ID = 目录名）
   mx-bottom-nav.uvue        组件宿主：尺寸/dpr/缩放、rAF 动画、点击命中、v-model、04 的毛玻璃底
   nav-types.uts             MXNavItem / MXNavVariantSpec / MXNavFrame 类型与默认 5 项
   nav-math.uts              缓动/弹簧/颜色/圆角路径等纯函数
-  nav-icons.uts             五枚通用矢量图标（+ 02/07 用的 bookmark 带横线版本）
+  nav-icons.uts             12 枚内置矢量图标 + iconText 字符图标绘制（+ 02/07 用的 bookmark 带横线版本）
   nav-registry.uts          10 款注册表（spec / draw 分发 / 点击命中中心）
   variants/nav-*.uts        01–10 各款确定性绘制函数（只依赖 MXNavFrame）
 pages/index/index.uvue      10 款展台页（单款聚焦 / 自动轮播 / 懒挂载总览）

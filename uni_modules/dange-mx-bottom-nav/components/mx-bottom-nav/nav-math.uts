@@ -166,13 +166,33 @@ function hexCharValue(code: number): number {
   return 0
 }
 
-/** 解析 #rgb / #rrggbb → [r, g, b] */
+/**
+ * 解析颜色 → [r, g, b]（0..255）。
+ * 支持 #rgb / #rrggbb，以及 rgb(r,g,b) / rgba(r,g,b,a) 字符串
+ * （后者是 preset/款默认里少数 rgba 值的解析入口：v1.1 直接按 hex 解析会把 rgba 拆成错误通道）。
+ */
 export function parseHexColor(hex: string): number[] {
   let s = hex.trim()
+  const out: number[] = [0, 0, 0]
+  if (s.startsWith('rgb')) {
+    const li = s.indexOf('(')
+    const ri = s.indexOf(')')
+    if (li >= 0 && ri > li) {
+      const parts = s.substring(li + 1, ri).split(',')
+      if (parts.length >= 3) {
+        const rv = Math.round(parseFloat(parts[0]))
+        const gv = Math.round(parseFloat(parts[1]))
+        const bv = Math.round(parseFloat(parts[2]))
+        out[0] = clamp(rv, 0.0, 255.0)
+        out[1] = clamp(gv, 0.0, 255.0)
+        out[2] = clamp(bv, 0.0, 255.0)
+      }
+    }
+    return out
+  }
   if (s.startsWith('#')) {
     s = s.substring(1)
   }
-  const out: number[] = [0, 0, 0]
   if (s.length == 3) {
     const r0 = hexCharValue(s.charCodeAt(0))
     const g0 = hexCharValue(s.charCodeAt(1))
@@ -276,6 +296,19 @@ const EXPAND_THEME_DEFAULTS: ResolvedTheme = {
   paddingY: 0,
   heightScale: 1,
   shadowIntensity: 1,
+  glowColor: '',
+  haloColor: '',
+  lineFarColor: '',
+  lensColor: '',
+  glassTint: '',
+  faceColor: '',
+  trayColor: '',
+  tileColor: '',
+  cardColors: [],
+  linerColor: '',
+  coneColor: '',
+  stripColor: '',
+  inkColor: '',
   key: '',
   isDefault: true
 }
@@ -300,6 +333,19 @@ const SPLIT_THEME_DEFAULTS: ResolvedTheme = {
   paddingY: 0,
   heightScale: 1,
   shadowIntensity: 1,
+  glowColor: '',
+  haloColor: '',
+  lineFarColor: '',
+  lensColor: '',
+  glassTint: '',
+  faceColor: '',
+  trayColor: '',
+  tileColor: '',
+  cardColors: [],
+  linerColor: '',
+  coneColor: '',
+  stripColor: '',
+  inkColor: '',
   key: '',
   isDefault: true
 }
@@ -324,6 +370,19 @@ const ISLAND_THEME_DEFAULTS: ResolvedTheme = {
   paddingY: 0,
   heightScale: 1,
   shadowIntensity: 1,
+  glowColor: '#55e0b9',
+  haloColor: '#a8ead8',
+  lineFarColor: '',
+  lensColor: '',
+  glassTint: '',
+  faceColor: '',
+  trayColor: '',
+  tileColor: '',
+  cardColors: [],
+  linerColor: '',
+  coneColor: '',
+  stripColor: '',
+  inkColor: '',
   key: '',
   isDefault: true
 }
@@ -348,6 +407,19 @@ const LINE_THEME_DEFAULTS: ResolvedTheme = {
   paddingY: 0,
   heightScale: 1,
   shadowIntensity: 1,
+  glowColor: '',
+  haloColor: '',
+  lineFarColor: '#e8cbc5',
+  lensColor: '',
+  glassTint: '',
+  faceColor: '',
+  trayColor: '',
+  tileColor: '',
+  cardColors: [],
+  linerColor: '',
+  coneColor: '',
+  stripColor: '',
+  inkColor: '',
   key: '',
   isDefault: true
 }
@@ -372,6 +444,19 @@ const LENS_THEME_DEFAULTS: ResolvedTheme = {
   paddingY: 0,
   heightScale: 1,
   shadowIntensity: 1,
+  glowColor: '',
+  haloColor: '',
+  lineFarColor: '',
+  lensColor: '#bcd5fc',
+  glassTint: '',
+  faceColor: '',
+  trayColor: '',
+  tileColor: '',
+  cardColors: [],
+  linerColor: '',
+  coneColor: '',
+  stripColor: '',
+  inkColor: '',
   key: '',
   isDefault: true
 }
@@ -396,6 +481,19 @@ const FLIP_THEME_DEFAULTS: ResolvedTheme = {
   paddingY: 0,
   heightScale: 1,
   shadowIntensity: 1,
+  glowColor: '',
+  haloColor: '',
+  lineFarColor: '',
+  lensColor: '',
+  glassTint: '',
+  faceColor: '#f3f0e9',
+  trayColor: '#2c2925',
+  tileColor: '',
+  cardColors: [],
+  linerColor: '',
+  coneColor: '',
+  stripColor: '',
+  inkColor: '',
   key: '',
   isDefault: true
 }
@@ -420,6 +518,19 @@ const ORBIT_THEME_DEFAULTS: ResolvedTheme = {
   paddingY: 0,
   heightScale: 1,
   shadowIntensity: 1,
+  glowColor: '',
+  haloColor: '',
+  lineFarColor: '',
+  lensColor: '',
+  glassTint: '',
+  faceColor: '',
+  trayColor: '',
+  tileColor: '',
+  cardColors: [],
+  linerColor: '',
+  coneColor: '',
+  stripColor: '',
+  inkColor: '',
   key: '',
   isDefault: true
 }
@@ -444,6 +555,19 @@ const DRAWER_THEME_DEFAULTS: ResolvedTheme = {
   paddingY: 0,
   heightScale: 1,
   shadowIntensity: 1,
+  glowColor: '',
+  haloColor: '',
+  lineFarColor: '',
+  lensColor: '',
+  glassTint: '',
+  faceColor: '',
+  trayColor: '',
+  tileColor: '',
+  cardColors: [],
+  linerColor: '#666962',
+  coneColor: '',
+  stripColor: '',
+  inkColor: '',
   key: '',
   isDefault: true
 }
@@ -468,6 +592,19 @@ const SPOT_THEME_DEFAULTS: ResolvedTheme = {
   paddingY: 0,
   heightScale: 1,
   shadowIntensity: 1,
+  glowColor: '',
+  haloColor: '',
+  lineFarColor: '',
+  lensColor: '',
+  glassTint: '',
+  faceColor: '',
+  trayColor: '',
+  tileColor: '',
+  cardColors: [],
+  linerColor: '',
+  coneColor: '#b0b8ff',
+  stripColor: '#e9f2ff',
+  inkColor: '',
   key: '',
   isDefault: true
 }
@@ -492,6 +629,19 @@ const INK_THEME_DEFAULTS: ResolvedTheme = {
   paddingY: 0,
   heightScale: 1,
   shadowIntensity: 1,
+  glowColor: '',
+  haloColor: '',
+  lineFarColor: '',
+  lensColor: '',
+  glassTint: '',
+  faceColor: '',
+  trayColor: '',
+  tileColor: '',
+  cardColors: [],
+  linerColor: '',
+  coneColor: '',
+  stripColor: '',
+  inkColor: '',
   key: '',
   isDefault: true
 }
@@ -516,6 +666,19 @@ const GENERIC_THEME_DEFAULTS: ResolvedTheme = {
   paddingY: 0,
   heightScale: 1,
   shadowIntensity: 1,
+  glowColor: '',
+  haloColor: '',
+  lineFarColor: '',
+  lensColor: '',
+  glassTint: '',
+  faceColor: '',
+  trayColor: '',
+  tileColor: '',
+  cardColors: [],
+  linerColor: '',
+  coneColor: '',
+  stripColor: '',
+  inkColor: '',
   key: '',
   isDefault: true
 }
@@ -560,6 +723,12 @@ function isBlankTheme(u: MXNavTheme): boolean {
     && u.fontFamily == null && u.iconSize == null && u.iconStrokeWidth == null
     && u.indicatorColor == null && u.radius == null && u.paddingX == null
     && u.paddingY == null && u.heightScale == null && u.shadowIntensity == null
+    && u.glowColor == null && u.haloColor == null && u.lineFarColor == null
+    && u.lensColor == null && u.glassTint == null && u.faceColor == null
+    && u.trayColor == null && u.tileColor == null
+    && (u.cardColors == null || u.cardColors.length == 0)
+    && u.linerColor == null && u.coneColor == null && u.stripColor == null
+    && u.inkColor == null
 }
 
 function themeKey(presetName: string, u: MXNavTheme): string {
@@ -583,12 +752,27 @@ function themeKey(presetName: string, u: MXNavTheme): string {
   if (u.paddingY != null) s += 'py=' + u.paddingY + ';'
   if (u.heightScale != null) s += 'hs=' + u.heightScale + ';'
   if (u.shadowIntensity != null) s += 'si=' + u.shadowIntensity + ';'
+  if (u.glowColor != null) s += 'gc=' + u.glowColor + ';'
+  if (u.haloColor != null) s += 'hc=' + u.haloColor + ';'
+  if (u.lineFarColor != null) s += 'lf=' + u.lineFarColor + ';'
+  if (u.lensColor != null) s += 'lc=' + u.lensColor + ';'
+  if (u.glassTint != null) s += 'gt=' + u.glassTint + ';'
+  if (u.faceColor != null) s += 'fc=' + u.faceColor + ';'
+  if (u.trayColor != null) s += 'tr=' + u.trayColor + ';'
+  if (u.tileColor != null) s += 'tc=' + u.tileColor + ';'
+  if (u.cardColors != null && u.cardColors.length > 0) s += 'cc=' + u.cardColors.join(',') + ';'
+  if (u.linerColor != null) s += 'ln=' + u.linerColor + ';'
+  if (u.coneColor != null) s += 'cn=' + u.coneColor + ';'
+  if (u.stripColor != null) s += 'st=' + u.stripColor + ';'
+  if (u.inkColor != null) s += 'ik=' + u.inkColor + ';'
   return s
 }
 
 /**
  * 解析主题：款默认 < preset < user theme，逐字段补齐为完整 ResolvedTheme。
  * 条体渐变优先级：user from/to 成对 > user 单色 barColor > preset > 款默认渐变。
+ * 款级特有色 token（glowColor / lineFarColor / …）未显式传入时保持 v1.1 的派生规则，
+ * 保证已有自定义主题的观感不变；默认主题（isDefault）仍走各款原精确常量路径。
  * 返回对象的 key 为签名（默认主题为空串），isDefault=true 时各款走原精确路径。
  */
 export function resolveTheme(variant: string, presetName: string, user: MXNavTheme | null): ResolvedTheme {
@@ -618,10 +802,32 @@ export function resolveTheme(variant: string, presetName: string, user: MXNavThe
 
   const isDefault = presetName != 'dark' && presetName != 'brand' && isBlankTheme(u)
 
+  const mActive = tStr(u.activeColor, preset.activeColor, base.activeColor)
+  const mInactive = tStr(u.inactiveColor, preset.inactiveColor, base.inactiveColor)
+  const mBarColor = tStr(u.barColor, preset.barColor, base.barColor)
+  const mIndicator = tStr(u.indicatorColor, preset.indicatorColor, base.indicatorColor)
+
+  // 款级特有色：显式 user 值 > preset > （默认主题：款默认常量；自定义主题：保持 v1.1 派生规则）
+  const glowColor = tStr(u.glowColor, preset.glowColor, isDefault ? base.glowColor : mIndicator)
+  const haloColor = tStr(u.haloColor, preset.haloColor, isDefault ? base.haloColor : lerpColor(mIndicator, '#ffffff', 0.2))
+  const lineFarColor = tStr(u.lineFarColor, preset.lineFarColor, isDefault ? base.lineFarColor : lerpColor(mIndicator, '#ffffff', 0.72))
+  const lensColor = tStr(u.lensColor, preset.lensColor, isDefault ? base.lensColor : mIndicator)
+  const glassTint = tStr(u.glassTint, preset.glassTint, base.glassTint)
+  const faceColor = tStr(u.faceColor, preset.faceColor, isDefault ? base.faceColor : lerpColor(barFrom, '#000000', 0.06))
+  const trayColor = tStr(u.trayColor, preset.trayColor, isDefault ? base.trayColor : lerpColor(barTo, '#000000', 0.42))
+  const tileColor = tStr(u.tileColor, preset.tileColor, base.tileColor)
+  const linerColor = tStr(u.linerColor, preset.linerColor, isDefault ? base.linerColor : lerpColor(mBarColor, '#000000', 0.44))
+  const coneColor = tStr(u.coneColor, preset.coneColor, isDefault ? base.coneColor : mIndicator)
+  const stripColor = tStr(u.stripColor, preset.stripColor, isDefault ? base.stripColor : mIndicator)
+  const inkColor = tStr(u.inkColor, preset.inkColor, base.inkColor)
+  let cardColors: string[] = base.cardColors
+  if (preset.cardColors != null && preset.cardColors.length > 0) cardColors = preset.cardColors
+  if (u.cardColors != null && u.cardColors.length > 0) cardColors = u.cardColors
+
   return {
-    activeColor: tStr(u.activeColor, preset.activeColor, base.activeColor),
-    inactiveColor: tStr(u.inactiveColor, preset.inactiveColor, base.inactiveColor),
-    barColor: tStr(u.barColor, preset.barColor, base.barColor),
+    activeColor: mActive,
+    inactiveColor: mInactive,
+    barColor: mBarColor,
     barColorFrom: barFrom,
     barColorTo: barTo,
     labelColor: tStr(u.labelColor, preset.labelColor, base.labelColor),
@@ -631,12 +837,25 @@ export function resolveTheme(variant: string, presetName: string, user: MXNavThe
     fontFamily: tStr(u.fontFamily, preset.fontFamily, base.fontFamily),
     iconSize: tNum(u.iconSize, preset.iconSize, base.iconSize),
     iconStrokeWidth: tNum(u.iconStrokeWidth, preset.iconStrokeWidth, base.iconStrokeWidth),
-    indicatorColor: tStr(u.indicatorColor, preset.indicatorColor, base.indicatorColor),
+    indicatorColor: mIndicator,
     radius: tNum(u.radius, preset.radius, base.radius),
     paddingX: tNum(u.paddingX, preset.paddingX, base.paddingX),
     paddingY: tNum(u.paddingY, preset.paddingY, base.paddingY),
     heightScale: tNum(u.heightScale, preset.heightScale, base.heightScale),
     shadowIntensity: tNum(u.shadowIntensity, preset.shadowIntensity, base.shadowIntensity),
+    glowColor: glowColor,
+    haloColor: haloColor,
+    lineFarColor: lineFarColor,
+    lensColor: lensColor,
+    glassTint: glassTint,
+    faceColor: faceColor,
+    trayColor: trayColor,
+    tileColor: tileColor,
+    cardColors: cardColors,
+    linerColor: linerColor,
+    coneColor: coneColor,
+    stripColor: stripColor,
+    inkColor: inkColor,
     key: isDefault ? '' : themeKey(presetName, u),
     isDefault: isDefault
   }

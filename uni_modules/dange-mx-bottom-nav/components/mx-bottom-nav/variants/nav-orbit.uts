@@ -14,7 +14,7 @@
 
 import { MXNavFrame, MXNavItem, MXNavVariantSpec, ResolvedTheme } from '../nav-types.uts'
 import { clamp01, clamp, lerp, easeInOutSine, lerpColor, resolveSlots, paddedSlots, roundRectPath } from '../nav-math.uts'
-import { drawNavIcon, navIconNaturalSize } from '../nav-icons.uts'
+import { drawNavItemIcon, navItemNaturalSize } from '../nav-icons.uts'
 
 const Y_OFF = 225.0
 
@@ -191,12 +191,19 @@ function ensureOrbitCustom(ctx: CanvasRenderingContext2D, theme: ResolvedTheme):
   inner.addColorStop(0.0, lerpColor(theme.activeColor, '#ffffff', 0.45))
   inner.addColorStop(0.5, lerpColor(theme.activeColor, '#000000', 0.15))
   inner.addColorStop(1.0, lerpColor(theme.activeColor, '#000000', 0.35))
-  // 中央方块：由选中主色向白派生薰衣草层次
-  const c = theme.activeColor
+  // 中央方块：显式 tileColor 时由该色派生明暗；否则沿用由选中主色向白派生薰衣草层次
   const tileMain = ctx.createLinearGradient(TILE_X, gTileY, TILE_X + TILE_W, gTileY + gTileH)
-  tileMain.addColorStop(0.0, lerpColor(c, '#ffffff', 0.78))
-  tileMain.addColorStop(0.5, lerpColor(c, '#ffffff', 0.55))
-  tileMain.addColorStop(1.0, lerpColor(c, '#ffffff', 0.30))
+  if (theme.tileColor.length > 0) {
+    const tc = theme.tileColor
+    tileMain.addColorStop(0.0, lerpColor(tc, '#ffffff', 0.60))
+    tileMain.addColorStop(0.5, tc)
+    tileMain.addColorStop(1.0, lerpColor(tc, '#000000', 0.20))
+  } else {
+    const c = theme.activeColor
+    tileMain.addColorStop(0.0, lerpColor(c, '#ffffff', 0.78))
+    tileMain.addColorStop(0.5, lerpColor(c, '#ffffff', 0.55))
+    tileMain.addColorStop(1.0, lerpColor(c, '#ffffff', 0.30))
+  }
   const tileTop = ctx.createLinearGradient(0.0, gTileY, 0.0, gTileY + 40.0)
   tileTop.addColorStop(0.0, 'rgba(255,255,255,0.62)')
   tileTop.addColorStop(1.0, 'rgba(255,255,255,0.0)')
@@ -420,15 +427,16 @@ function drawTile(ctx: CanvasRenderingContext2D, theme: ResolvedTheme): void {
 function drawRingIcon(ctx: CanvasRenderingContext2D, item: MXNavItem, w: number, theme: ResolvedTheme): void {
   const a = Math.abs(w)
   const x = ringX(w)
-  const sizeScale = theme.isDefault ? 1.0 : theme.iconSize / ICON_BASE_TILE
+  // 单项 iconSize 优先于主题 iconSize（基准 ICON_BASE_TILE = 57）
+  const sizeScale = item.iconSize != null ? item.iconSize / ICON_BASE_TILE : (theme.isDefault ? 1.0 : theme.iconSize / ICON_BASE_TILE)
   const swTile = theme.iconStrokeWidth
   const swRing = theme.isDefault ? 4.5 : theme.iconStrokeWidth * (4.5 / 5.5)
   const tileColor = item.activeColor != null ? item.activeColor : (theme.isDefault ? COLOR_TILE_ICON : theme.activeColor)
   const ringColor = item.color != null ? item.color : (theme.isDefault ? COLOR_RING_ICON : theme.inactiveColor)
   if (a <= 0.62) {
     // 方块内：深色、放大
-    const size = navIconNaturalSize(item.icon, ICON_BASE_TILE * sizeScale)
-    drawNavIcon(ctx, item.icon, x, gIconCyTile, size, tileColor, swTile)
+    const size = navItemNaturalSize(item, ICON_BASE_TILE * sizeScale)
+    drawNavItemIcon(ctx, item, x, gIconCyTile, size, tileColor, swTile)
     return
   }
   if (a >= 2.45) return
@@ -436,7 +444,7 @@ function drawRingIcon(ctx: CanvasRenderingContext2D, item: MXNavItem, w: number,
   // 离开方块/进入方块过渡：颜色、尺寸、y 随 |w| 0.62→0.88 过渡
   const inBlend = clamp01((a - 0.62) / 0.26)
   const ringK = clamp01((a - 1.0) / 1.0)
-  const size = lerp(lerp(ICON_BASE_TILE, ICON_BASE_RING, inBlend), ICON_BASE_OUTER, ringK) * sizeScale
+  const rawSize = lerp(lerp(ICON_BASE_TILE, ICON_BASE_RING, inBlend), ICON_BASE_OUTER, ringK) * sizeScale
   const cy = lerp(lerp(gIconCyTile, gIconCyRing, inBlend), gIconCyOuter, ringK)
   let alpha = 1.0
   if (a > 1.8) {
@@ -447,7 +455,7 @@ function drawRingIcon(ctx: CanvasRenderingContext2D, item: MXNavItem, w: number,
   const color = (item.color != null || item.activeColor != null)
     ? lerpColor(tileColor, ringColor, inBlend)
     : ringLut(theme)[ringLutIndex(inBlend)]
-  drawNavIcon(ctx, item.icon, x, cy, navIconNaturalSize(item.icon, size), color, lerp(swTile, swRing, inBlend))
+  drawNavItemIcon(ctx, item, x, cy, navItemNaturalSize(item, rawSize), color, lerp(swTile, swRing, inBlend))
   ctx.globalAlpha = 1.0
 }
 

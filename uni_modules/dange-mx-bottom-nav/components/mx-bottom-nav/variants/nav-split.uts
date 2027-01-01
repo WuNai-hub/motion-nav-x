@@ -17,7 +17,7 @@
 
 import { MXNavFrame, MXNavItem, MXNavVariantSpec, ResolvedTheme } from '../nav-types.uts'
 import { clamp01, clamp, lerp, easeInOutSine, lerpColor, resolveSlots, roundRectPath, safeScale } from '../nav-math.uts'
-import { drawNavIcon, navIconNaturalSize } from '../nav-icons.uts'
+import { drawNavItemIcon, navItemNaturalSize } from '../nav-icons.uts'
 
 const Y_OFF = 200.0
 
@@ -271,21 +271,18 @@ export function drawSplit(ctx: CanvasRenderingContext2D, frame: MXNavFrame): voi
     if (hidden[i]) continue
     const gbase = items[i].iconSize != null ? items[i].iconSize : theme.iconSize
     const gcol = items[i].color != null ? items[i].color : theme.inactiveColor
-    drawNavIcon(ctx, items[i].icon, slots[i], ICON_CY, navIconNaturalSize(items[i].icon, gbase), gcol, swGround)
+    drawNavItemIcon(ctx, items[i], slots[i], ICON_CY, navItemNaturalSize(items[i], gbase), gcol, swGround)
   }
 
   // ---- 3. 蓝圆里携带的图标（白）：飞行中绕竖轴翻转（旧图标 → 新图标，侧立时成一条细线）
-  let carryIcon = items[to].icon
   let carryIdx = to
   let carryScaleX = 1.0
   if (!rest) {
     const c = Math.cos(Math.PI * p)
     if (c >= 0.0) {
-      carryIcon = items[from].icon
       carryIdx = from
       carryScaleX = c
     } else {
-      carryIcon = items[to].icon
       carryIdx = to
       carryScaleX = -c
     }
@@ -295,7 +292,8 @@ export function drawSplit(ctx: CanvasRenderingContext2D, frame: MXNavFrame): voi
   ctx.translate(cx, cy + 1.0)
   ctx.scale(safeScale(carryScaleX, 0.02), 1.0)
   ctx.translate(-cx, -(cy + 1.0))
-  const cbase = items[carryIdx].iconSize != null ? items[carryIdx].iconSize : theme.iconSize
-  drawNavIcon(ctx, carryIcon, cx, cy + 1.0, navIconNaturalSize(carryIcon, cbase * 1.2), theme.labelActiveColor, swCarry)
+  const carryItem = items[carryIdx]
+  const cbase = carryItem.iconSize != null ? carryItem.iconSize : theme.iconSize
+  drawNavItemIcon(ctx, carryItem, cx, cy + 1.0, navItemNaturalSize(carryItem, cbase * 1.2), theme.labelActiveColor, swCarry)
   ctx.restore()
 }

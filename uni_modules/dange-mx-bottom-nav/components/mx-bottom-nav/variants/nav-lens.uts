@@ -21,8 +21,8 @@
  */
 
 import { MXNavFrame, MXNavItem, MXNavVariantSpec, ResolvedTheme } from '../nav-types.uts'
-import { clamp01, clamp, lerp, easeInOutSine, lerpColor, resolveSlots, paddedSlots, roundRectPath } from '../nav-math.uts'
-import { drawNavIcon, navIconNaturalSize } from '../nav-icons.uts'
+import { clamp01, clamp, lerp, easeInOutSine, lerpColor, parseHexColor, resolveSlots, paddedSlots, roundRectPath } from '../nav-math.uts'
+import { drawNavItemIcon, navItemNaturalSize } from '../nav-icons.uts'
 
 const Y_OFF = 220.0
 
@@ -128,9 +128,22 @@ function barBodyGradient(ctx: CanvasRenderingContext2D, theme: ResolvedTheme): C
   }
   if (gBarCustomKey != theme.key || gBarCustomCache == null) {
     const g = ctx.createLinearGradient(0.0, BAR_Y, 0.0, BAR_Y + BAR_H)
-    g.addColorStop(0.0, withAlpha2(theme.barColorFrom, 0.36))
-    g.addColorStop(0.5, withAlpha2(theme.barColor, 0.30))
-    g.addColorStop(1.0, withAlpha2(theme.barColorTo, 0.34))
+    if (theme.glassTint.length > 0) {
+      // 显式 glassTint：hex 按玻璃透明度档位派生渐变；rgba 字符串直接作为玻璃底色
+      if (theme.glassTint.charCodeAt(0) == 35) {
+        g.addColorStop(0.0, withAlpha2(theme.glassTint, 0.36))
+        g.addColorStop(0.5, withAlpha2(theme.glassTint, 0.30))
+        g.addColorStop(1.0, withAlpha2(theme.glassTint, 0.34))
+      } else {
+        g.addColorStop(0.0, theme.glassTint)
+        g.addColorStop(0.5, theme.glassTint)
+        g.addColorStop(1.0, theme.glassTint)
+      }
+    } else {
+      g.addColorStop(0.0, withAlpha2(theme.barColorFrom, 0.36))
+      g.addColorStop(0.5, withAlpha2(theme.barColor, 0.30))
+      g.addColorStop(1.0, withAlpha2(theme.barColorTo, 0.34))
+    }
     gBarCustomCache = g
     gBarCustomKey = theme.key
   }
@@ -139,19 +152,11 @@ function barBodyGradient(ctx: CanvasRenderingContext2D, theme: ResolvedTheme): C
 let gBarCustomKey: string = ''
 let gBarCustomCache: CanvasGradient | null = null
 
-/** hex + alpha → rgba 字符串（本地小工具，避免依赖 nav-math 未导出的解析函数） */
-function withAlpha2(hex: string, alpha: number): string {
-  const h = hex.length > 0 && hex.charCodeAt(0) == 35 ? hex.substring(1) : hex
-  let r = 0
-  let g = 0
-  let b = 0
-  if (h.length >= 6) {
-    r = parseInt(h.substring(0, 2), 16)
-    g = parseInt(h.substring(2, 4), 16)
-    b = parseInt(h.substring(4, 6), 16)
-  }
+/** 颜色（hex / rgb() / rgba()）+ alpha → rgba 字符串（v1.2.0 起兼容 lerpColor 产出的 rgb() 串） */
+function withAlpha2(color: string, alpha: number): string {
+  const c = parseHexColor(color)
   const a = Math.round(clamp01(alpha) * 1000) / 1000
-  return 'rgba(' + r + ',' + g + ',' + b + ',' + a + ')'
+  return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a + ')'
 }
 
 function edgeGradient(ctx: CanvasRenderingContext2D, theme: ResolvedTheme): CanvasGradient {
@@ -296,7 +301,7 @@ function lensMainGradient(ctx: CanvasRenderingContext2D, r: number, theme: Resol
     return gMainCache
   }
   if (gLensCustomKey != theme.key || gMainCustomCache == null) {
-    const edge = theme.indicatorColor
+    const edge = theme.lensColor
     const deep = lerpColor(edge, '#000000', 0.22)
     const g = ctx.createRadialGradient(-r * 0.38, -r * 0.34, r * 0.08, -r * 0.05, -r * 0.05, r * 1.12)
     g.addColorStop(0.0, '#ffffff')
@@ -468,8 +473,8 @@ export function drawLens(ctx: CanvasRenderingContext2D, frame: MXNavFrame): void
     if (ks[i] >= 0.5) continue
     const k = ks[i]
     const base = items[i].iconSize != null ? items[i].iconSize : theme.iconSize
-    const size = navIconNaturalSize(items[i].icon, lerp(base, base * 1.4, k))
-    drawNavIcon(ctx, items[i].icon, slots[i], gIconCY, size, iconColorAt(items[i], theme, k), swBase)
+    const size = navItemNaturalSize(items[i], lerp(base, base * 1.4, k))
+    drawNavItemIcon(ctx, items[i], slots[i], gIconCY, size, iconColorAt(items[i], theme, k), swBase)
   }
 
   // ---- 4. 透镜
@@ -481,8 +486,8 @@ export function drawLens(ctx: CanvasRenderingContext2D, frame: MXNavFrame): void
     const k = ks[i]
     const cy = lerp(gIconCY, gIconCYSel, k)
     const base = items[i].iconSize != null ? items[i].iconSize : theme.iconSize
-    const size = navIconNaturalSize(items[i].icon, lerp(base, base * 1.4, k))
+    const size = navItemNaturalSize(items[i], lerp(base, base * 1.4, k))
     const sw = lerp(swBase, swSel, k)
-    drawNavIcon(ctx, items[i].icon, slots[i], cy, size, iconColorAt(items[i], theme, k), sw)
+    drawNavItemIcon(ctx, items[i], slots[i], cy, size, iconColorAt(items[i], theme, k), sw)
   }
 }

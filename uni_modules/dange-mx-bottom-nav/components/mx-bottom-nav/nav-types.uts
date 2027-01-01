@@ -13,15 +13,17 @@ export type MXNavItem = {
   key: string
   /** 中文标签（伸缩标签款显示在胶囊内，其它款可能不显示） */
   label: string
-  /** 图标名：home | discover | message | bookmark | person */
+  /** 内置图标名：home | discover | message | bookmark | person | search | cart | category | notice | setting | play | star */
   icon: string
-  /** P0 单项覆盖：该项未选中主色（仅 expand/split 生效；null = 取主题 inactiveColor） */
+  /** 字符/emoji 图标：非空时优先于 icon，按当前状态色用 fillText 绘制（emoji 彩色字形不受状态色控制；配合 iconText 时 icon 可传空串） */
+  iconText?: string | null
+  /** 单项覆盖：该项未选中主色（图标色；drawer 为卡片底色；null = 取主题 inactiveColor） */
   color?: string | null
-  /** P0 单项覆盖：该项选中主色（仅 expand/split 生效；null = 取主题 activeColor） */
+  /** 单项覆盖：该项选中主色（图标/胶囊/岛/圆/磁贴/卡片；flip 为选中图标色；null = 取主题 activeColor） */
   activeColor?: string | null
-  /** P0 单项覆盖：该项标签色（仅 expand/split 生效；null = 取主题 labelColor/labelActiveColor） */
+  /** 单项覆盖：该项标签色（有标签的款生效；null = 取主题 labelColor/labelActiveColor） */
   labelColor?: string | null
-  /** P0 单项覆盖：该项图标基础边长（逻辑 px；仅 expand/split 生效） */
+  /** 单项覆盖：该项图标基础边长（逻辑 px；10 款均生效；null = 取主题 iconSize） */
   iconSize?: number | null
 }
 
@@ -67,6 +69,34 @@ export type MXNavTheme = {
   heightScale?: number | null
   /** 投影强度系数（0=关闭，1=现状） */
   shadowIntensity?: number | null
+
+  // ---- 款级特有色 token（仅对应款生效，其余款忽略；不传 = 各款现状默认 / 按原规则派生） ----
+  /** 02 island：浮岛柔光色（默认 #55e0b9） */
+  glowColor?: string | null
+  /** 02 island：落位扩散光环色（默认 #a8ead8） */
+  haloColor?: string | null
+  /** 03 line：红线远端色（默认 #e8cbc5） */
+  lineFarColor?: string | null
+  /** 04 lens：透镜主体主色（默认 #bcd5fc） */
+  lensColor?: string | null
+  /** 04 lens：玻璃底 / 原生毛玻璃层底色（hex 或 rgba；不传 = 按原规则由 barColor 派生 / 默认蓝玻璃） */
+  glassTint?: string | null
+  /** 05 flip：未选中磁贴正面色（默认 #f3f0e9） */
+  faceColor?: string | null
+  /** 05 flip：托盘色（默认 #2c2925） */
+  trayColor?: string | null
+  /** 06 orbit：中央方块主色（hex；不传 = 按 activeColor 派生 / 默认薰衣草） */
+  tileColor?: string | null
+  /** 07 drawer：卡片色板（hex 数组，按项下标循环；不传 = 默认 5 色板 / 由 activeColor·inactiveColor 派生） */
+  cardColors?: string[] | null
+  /** 07 drawer：内衬色（默认 #666962） */
+  linerColor?: string | null
+  /** 08 spot：光锥色（默认 #b0b8ff） */
+  coneColor?: string | null
+  /** 08 spot：灯条核心色（默认 #e9f2ff） */
+  stripColor?: string | null
+  /** 10 ink：墨滴基色（hex；不传 = 按 activeColor 派生 / 默认墨黑渐变） */
+  inkColor?: string | null
 }
 
 /** resolveTheme 产出的完整不可变主题（所有字段已补齐默认值，可安全注入 MXNavFrame） */
@@ -89,6 +119,19 @@ export type ResolvedTheme = {
   paddingY: number
   heightScale: number
   shadowIntensity: number
+  glowColor: string
+  haloColor: string
+  lineFarColor: string
+  lensColor: string
+  glassTint: string
+  faceColor: string
+  trayColor: string
+  tileColor: string
+  cardColors: string[]
+  linerColor: string
+  coneColor: string
+  stripColor: string
+  inkColor: string
   /** 主题签名（空串 = 该款现状默认；供各款缓存键使用） */
   key: string
   /** 是否等于该款现状默认（true 时各款走原精确常量路径，保证逐像素零回归） */

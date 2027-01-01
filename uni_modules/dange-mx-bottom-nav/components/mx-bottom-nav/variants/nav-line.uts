@@ -20,7 +20,7 @@
 
 import { MXNavFrame, MXNavItem, MXNavVariantSpec, ResolvedTheme } from '../nav-types.uts'
 import { clamp01, clamp, lerp, easeInOutSine, easeOutCubic, lerpColor, resolveSlots, paddedSlots, roundRectPath } from '../nav-math.uts'
-import { drawNavIcon, navIconNaturalSize } from '../nav-icons.uts'
+import { drawNavItemIcon, navItemNaturalSize } from '../nav-icons.uts'
 
 const Y_OFF = 210.0
 
@@ -121,7 +121,7 @@ let gLineLut: string[] = LINE_LUT
 function lineLut(theme: ResolvedTheme): string[] {
   if (theme.isDefault) return LINE_LUT
   if (gLineLutKey != theme.key) {
-    const far = lerpColor(theme.indicatorColor, '#ffffff', 0.72)
+    const far = theme.lineFarColor
     const near = theme.indicatorColor
     const out: string[] = []
     for (let i = 0; i < LINE_LUT_SIZE; i++) {
@@ -390,8 +390,8 @@ function drawLine(ctx: CanvasRenderingContext2D, dotX: number, flight: number, t
     ctx.stroke()
   }
 
-  // 两端小圆点（默认 #e8c2bd；自定义由 indicatorColor 派生）
-  const endColor = theme.isDefault ? '#e8c2bd' : lerpColor(theme.indicatorColor, '#ffffff', 0.72)
+  // 两端小圆点（默认 #e8c2bd；自定义用 lineFarColor）
+  const endColor = theme.isDefault ? '#e8c2bd' : theme.lineFarColor
   ctx.fillStyle = endColor
   ctx.beginPath()
   ctx.arc(gLineX0, gLineY, 2.6, 0.0, Math.PI * 2.0, false)
@@ -512,10 +512,10 @@ export function drawLineVariant(ctx: CanvasRenderingContext2D, frame: MXNavFrame
     const cx = slots[i]
     const cy = lerp(gIconCY, gIconCYSel, k)
     const base = items[i].iconSize != null ? items[i].iconSize : theme.iconSize
-    const size = navIconNaturalSize(items[i].icon, lerp(base, base * 1.15, k))
+    const size = navItemNaturalSize(items[i], lerp(base, base * 1.15, k))
     const sw = lerp(swBase, swSel, k)
     const color = iconColorAt(items[i], theme, k)
-    drawNavIcon(ctx, items[i].icon, cx, cy, size, color, sw)
+    drawNavItemIcon(ctx, items[i], cx, cy, size, color, sw)
 
     // 标签：选中项在图标下方（红色粗体；单项 labelColor 可覆盖）
     let labelAlpha = 0.0
