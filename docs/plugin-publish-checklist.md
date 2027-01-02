@@ -7,6 +7,20 @@
 
 ---
 
+## 0.0.4 更新发布 v1.3.0（2027-01-02）
+
+| 项 | 值 |
+|---|---|
+| 状态 | **已发布 / 已上线**（详情页显示 版本 1.3.0，更新日期 2027-01-02） |
+| 插件详情页 URL | https://ext.dcloud.net.cn/plugin?id=32308 |
+| 版本 / 更新日期 | `1.3.0` / 2027-01-02（versionCode 130） |
+| 详情页核验 | `curl` 抓取详情页确认：版本 1.3.0、更新日期 2027-01-02、插件包体积 116.2KB、更新记录含「1.3.0（2027-01-02）」8 条；平台兼容性两张表保持：老版 uni-app 全 ×，uni-app x 行 Chrome √ Safari √ Android 5.0 iOS 12 鸿蒙 √ 微信小程序 √ 支付宝小程序 √ |
+| 上传文件 | 插件包 `docs/marketplace/dange-mx-bottom-nav.zip`（上传提示 117.75 KB，详情页 116.2KB）、使用说明 `uni_modules/dange-mx-bottom-nav/readme.md`（18.26 KB）、示例工程 `docs/marketplace/motion-nav-x-demo.zip`（172.02 KB，已按 v1.3.0 重建） |
+| 更新日志 | 8 条 markdown：角标/红点与单项角标色 + 主题 badgeColor/badgeTextColor；`reselect` 事件；`durationScale`；`safeArea`；`locale="auto"`；内置图标 12→20；语言 +8（共 13 种）；示例页调试参数。无版本号日期与联系方式 |
+| 简介（发布后修正） | 在 `op=edit` 页改为「uni-app x 蒸汽模式 canvas 自绘底部导航：10 款动效、零图片零依赖；支持角标、自定义图标、主题、多语言与跟随深浅色；已适配 App/Web/微信/支付宝小程序/鸿蒙，附场景演示。」（98 字）；保存后详情页已核验更新 |
+| 后台操作 | `https://ext.dcloud.net.cn/publish?id=32308&op=update` 填版本 1.3.0 与更新日志 → 文件选择器依次上传三份文件（均显示「上传成功」）→ 页面底部「保存」→ 弹窗「插件发布成功了」→ 点「好的」 |
+| 其他 | 标签、平台兼容性、预览截图、隐私三栏等沿用 v1.2.0 终态未改 |
+
 ## 0.0.3 更新发布 v1.2.0（2027-01-01）
 
 | 项 | 值 |

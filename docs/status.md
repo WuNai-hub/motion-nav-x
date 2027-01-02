@@ -1,13 +1,14 @@
 # 项目进度与接手说明（motion-nav-x）
 
-> 用途：给接手的智能体/协作者快速对齐。最近更新：2027-01-01（v1.2.0 已发布上线）。
+> 用途：给接手的智能体/协作者快速对齐。最近更新：2027-01-02（v1.3.0 已发布上线）。
 
 ## 一、这是什么
 - **motion-nav-x**：uni-app x（蒸汽模式，`vapor:true`，HBuilderX 5.39）的 **canvas 自绘底部导航插件**，10 款动效 variant。
 - 路径：`/Users/yyds/Documents/workCode2/motion-nav-x`
 - 开源仓库：`git@github.com:WuNai-hub/motion-nav-x.git`（MIT；用 SSH 推送，勿用 token）
-- 已上架 DCloud 插件市场：https://ext.dcloud.net.cn/plugin?id=32308 （**v1.2.0**，2027-01-01 更新发布，已上线；v1.0.0 于 2026-12-30 首发，v1.0.1 于 2026-12-31 更新，v1.1.0 于 2027-01-01 更新）
-- **v1.2.0（已发布上线，2027-01-01）**：`iconText` 字符/emoji 图标 + 12 枚内置图标；13 个款级特有色主题 token（glow/halo/lineFar/lens/glassTint/face/tray/tile/cardColors/liner/cone/strip/ink）；`reducedMotion`；`preset="auto"` 跟随系统深浅色；expand 长标签自适应；修复自定义主题 rgba/rgb 颜色解析（spot 变绿 / lens 半黑 / island 亮绿描边）；`iconImage` 明确不支持。详情页核验：版本 1.2.0、更新日期 2027-01-01、插件包 110.1KB。详见 `CHANGELOG.md`、`docs/platform-adaptation.md` §v1.2.0。
+- 已上架 DCloud 插件市场：https://ext.dcloud.net.cn/plugin?id=32308 （**v1.3.0**，2027-01-02 更新发布，已上线；v1.0.0 于 2026-12-30 首发，v1.0.1 于 2026-12-31 更新，v1.1.0 / v1.2.0 于 2027-01-01 更新）
+- **v1.3.0（已发布上线，2027-01-02）**：`items[].badge / badgeColor / dot` 角标红点 + 主题 `badgeColor / badgeTextColor`（全局 token 共 20 个）；`reselect` 事件；`durationScale` 动效倍率；`safeArea` 安全区适配；`locale="auto"`；内置图标 12→20 枚；内置语言 5→13 种。详情页核验：版本 1.3.0、更新日期 2027-01-02、插件包 116.2KB。详见 `CHANGELOG.md`、`docs/platform-adaptation.md` §v1.3.0。
+- **v1.2.0（2027-01-01）**：`iconText` 字符/emoji 图标 + 12 枚内置图标；13 个款级特有色主题 token（glow/halo/lineFar/lens/glassTint/face/tray/tile/cardColors/liner/cone/strip/ink）；`reducedMotion`；`preset="auto"` 跟随系统深浅色；expand 长标签自适应；修复自定义主题 rgba/rgb 颜色解析（spot 变绿 / lens 半黑 / island 亮绿描边）；`iconImage` 明确不支持。
 
 ## 二、结构速览
 ```
