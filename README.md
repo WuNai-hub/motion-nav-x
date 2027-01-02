@@ -6,7 +6,7 @@
 - 验证环境：HBuilderX 5.39，iPhone 16 Pro 模拟器（iOS 18.6）、Android 真机（REP-AN00）、uni-app x Web（Chrome / Safari）、微信开发者工具、支付宝小程序开发者工具、DevEco Studio 鸿蒙模拟器（2in1，HarmonyOS 6.0.0）；10 款逐款静态对照 + 真实点击 + 场景页 / tabbar 实际使用（见 `docs/preview/`、`docs/platform-adaptation.md`）
 - 独立工程：不依赖、不改动其它在研项目
 
-**发布形态**：`uni_modules/dange-mx-bottom-nav`（插件 ID：`dange-mx-bottom-nav`，MIT / 免费），2026-12-28 已把组件源码落位到真实 `uni_modules/`，工程级 `components/` 已删除。**已于 2026-12-30 21:54:11 在 DCloud uni-app 插件市场正式发布，2026-12-31 更新 v1.0.1，2027-01-01 更新 v1.1.0 / v1.2.0（状态：已上线）**，详情页：https://ext.dcloud.net.cn/plugin?id=32308 。详情页文案与素材见 `docs/marketplace/`（含 `listing.md` / `keywords.txt` / `assets/`），发布清单见 `docs/plugin-publish-checklist.md`。
+**发布形态**：`uni_modules/dange-mx-bottom-nav`（插件 ID：`dange-mx-bottom-nav`，MIT / 免费），2026-12-28 已把组件源码落位到真实 `uni_modules/`，工程级 `components/` 已删除。**已于 2026-12-30 21:54:11 在 DCloud uni-app 插件市场正式发布，2026-12-31 更新 v1.0.1，2027-01-01 更新 v1.1.0 / v1.2.0，2027-01-02 更新 v1.3.0（状态：已上线）**，详情页：https://ext.dcloud.net.cn/plugin?id=32308 。详情页文案与素材见 `docs/marketplace/`（含 `listing.md` / `keywords.txt` / `assets/`），发布清单见 `docs/plugin-publish-checklist.md`。
 
 ## 致谢
 
@@ -56,9 +56,11 @@ cli launch app-ios --project <你的项目路径> \
 | `auto=1`（或 `auto=<ms>`） | 自动轮播切换，用于观察过渡动画 |
 | `motion=false`（或 `motion=0`） | 关闭切换动画，透传给组件（缺省 true） |
 | `reducedMotion=1`（或 `true`） | 单款展台：开启减弱动效（等价 `motion=false`） |
+| `durationScale=<n>` | 单款展台：动效时长倍率（如 0.5 快一倍 / 2 慢一倍） |
+| `safeArea=1`（或 `true`） | 单款展台：开启组件底部安全区留白（tabbar 演示页同样支持 `safeArea=1`） |
 | `theme=<JSON>` | 单款展台：把 JSON 绑定到组件 `:theme`（仅示例工程调试入口） |
 | `preset=dark\|brand\|auto` | 单款展台：内置预设（缺省 light = 现状默认；`auto` 跟随系统深浅色） |
-| `items=<JSON>` | 单款展台：覆盖默认 5 项，数组元素可含 `iconText/color/activeColor/labelColor/iconSize`；`icon` 可用 12 个内置 id |
+| `items=<JSON>` | 单款展台：覆盖默认 5 项，数组元素可含 `iconText/badge/badgeColor/dot/color/activeColor/labelColor/iconSize`；`icon` 可用 20 个内置 id |
 | `scroll=<px>` | 总览页初始滚动位置（调试用） |
 
 总览页共 10 个展台，背景、文案与预期一致；为减轻模拟器压力，总览页只挂载视口附近的展台（每个 canvas 首次初始化在模拟器上约需 1.5–2s，真机应更快）。
@@ -84,24 +86,27 @@ cli launch app-ios --project <你的项目路径> \
 | 属性 | 类型 | 默认值 | 说明 |
 |---|---|---|---|
 | `variant` | string | `'expand'` | 款型 id，见下表 |
-| `items` | `MXNavItem[]` | 首页/发现/消息/收藏/我的 | 每项 `{ key, label, icon }`，`icon` 取 12 个内置 id（`home / discover / message / bookmark / person / search / cart / category / notice / setting / play / star`），或提供 `iconText` 字符/emoji 图标；不传时按 `locale` 取内置语言；固定 5 项布局 |
-| `locale` | string | `''` | 未传 `items` 时的内置多语言标签：`zh-Hans`（默认）/ `zh-Hant` / `en` / `ja` / `ko`；传了自定义 `items` 则以 `items` 的 label 为准 |
+| `items` | `MXNavItem[]` | 首页/发现/消息/收藏/我的 | 每项 `{ key, label, icon }`，`icon` 取 20 个内置 id（`home / discover / message / bookmark / person / search / cart / category / notice / setting / play / star / heart / video / music / shop / compass / calendar / wallet / camera`），或提供 `iconText` 字符/emoji 图标；可带 `badge`/`dot` 角标；不传时按 `locale` 取内置语言；固定 5 项布局 |
+| `locale` | string | `''` | 未传 `items` 时的内置多语言标签：`zh-Hans`（默认）/ `zh-Hant` / `en` / `ja` / `ko` / `es` / `fr` / `de` / `pt` / `ru` / `th` / `vi` / `id`，或 `auto`（按系统语言自动映射，识别不了回落 zh-Hans）；传了自定义 `items` 则以 `items` 的 label 为准 |
 | `modelValue` | string | `''` | 当前选中项的 `key`，配合 `v-model` |
 | `motion` | boolean | `true` | 关闭后切换直接落到终态（无动画） |
 | `reducedMotion` | boolean | `false` | 减弱动效：true 时切换直接落终态，等价 `motion=false` |
+| `durationScale` | number | `1.0` | 动效时长倍率：0.5 快一倍、2.0 慢一倍（非法/<=0 回退 1.0）；只缩放时长与进度映射，各款动效形状不变 |
+| `safeArea` | boolean | `false` | 开启后组件根节点自动追加底部安全区留白（`safeAreaInsets.bottom`），贴底放置时导航位于手势条上方 |
 | `paused` | boolean | `false` | 暂停本实例动画（滚动/离屏冻结，恢复后续播） |
 | `renderScale` | number \| null | `null` | 渲染分辨率系数（高清优先默认 1.0 = 原生 dpr）；低档设备可传 0.8 / 0.6 降负载 |
-| `theme` | `MXNavTheme \| null` | `null` | 主题覆盖对象（18 个全局 token + 13 个款级特有色 token）；`null` = 各款内置默认（零回归） |
+| `theme` | `MXNavTheme \| null` | `null` | 主题覆盖对象（20 个全局 token + 13 个款级特有色 token）；`null` = 各款内置默认（零回归） |
 | `preset` | string | `'light'` | 内置预设：`light`（= 现状默认）/ `dark` / `brand` / `auto`（跟随系统深浅色：App 监听 `osTheme`，Web / 小程序监听 `hostTheme`，Web 初始值读 `prefers-color-scheme`） |
 
-`items` 每项除 `{ key, label, icon }` 外，可选字段：`iconText`（字符/emoji 图标，非空时优先于 `icon`）、`color`（未选中主色）、`activeColor`（选中主色）、`labelColor`（标签色，有标签的 7 款生效）、`iconSize`（图标基础边长，逻辑 px）。合并优先级：**款内置默认 < preset < theme < items 单项覆盖**。`color` / `activeColor` / `iconSize` 在 10 款均生效；`iconImage` 图片图标暂不支持（uni-app x 原生 canvas `drawImage` 需 `Image` 元素而非路径/URI，跨端无法统一实现）。
+`items` 每项除 `{ key, label, icon }` 外，可选字段：`iconText`（字符/emoji 图标，非空时优先于 `icon`）、`badge`（数字 >99 显示 `99+` / 短文本）、`badgeColor`（单项角标底色覆盖）、`dot`（小红点，无有效 badge 时生效）、`color`（未选中主色）、`activeColor`（选中主色）、`labelColor`（标签色，有标签的 7 款生效）、`iconSize`（图标基础边长，逻辑 px）。合并优先级：**款内置默认 < preset < theme < items 单项覆盖**。`color` / `activeColor` / `iconSize` 在 10 款均生效；`iconImage` 图片图标暂不支持（uni-app x 原生 canvas `drawImage` 需 `Image` 元素而非路径/URI，跨端无法统一实现）。
 
 **事件**
 
 | 事件 | 参数 | 说明 |
 |---|---|---|
 | `update:modelValue` | `(key: string)` | 选中项变化 |
-| `change` | `(key: string, index: number)` | 选中项变化 |
+| `change` | `(key: string, index: number)` | 选中项变化（仅用户点击触发） |
+| `reselect` | `(key: string, index: number)` | 再次点击当前已选中项时触发（不触发切换；可用于“回顶部 / 刷新”） |
 
 组件根宽 100%，高度 = 该款逻辑画布高 × (实测根宽 / 960)，自动缩放；背景保持透明，只画导航本体（02 的缺口、09 的岛间缝隙都会真实透出下层页面内容）。
 
@@ -124,7 +129,7 @@ cli launch app-ios --project <你的项目路径> \
 
 不传 `theme` / `preset` 时逐像素等于各款现状配色（零回归）；合并优先级：**款内置默认 < `preset` < `theme` < `items` 单项覆盖**。
 
-### 主题 token（`theme` 对象，18 个全局字段全部可选）
+### 主题 token（`theme` 对象，20 个全局字段全部可选）
 
 | token | 类型 | 说明 |
 |---|---|---|
@@ -139,6 +144,7 @@ cli launch app-ios --project <你的项目路径> \
 | `paddingX` / `paddingY` | number | 横向 / 纵向内边距（默认 0） |
 | `heightScale` | number | 整体绘制高度等比缩放（默认 1.0，不单独拉伸圆形） |
 | `shadowIntensity` | number | 投影强度系数（0 = 关闭，1 = 现状） |
+| `badgeColor` / `badgeTextColor` | string | 角标 / 红点底色与文字色（默认 `#ff3b30` / `#ffffff`） |
 
 ### 款级特有色 token（13 个，全部可选；仅对应款生效，不传 = 现状默认 / 沿用原有派生规则）
 
@@ -259,6 +265,19 @@ cli launch app-ios --project <你的项目路径> \
 - **编译检查**：微信小程序 / 支付宝小程序 `cli launch --compile true` 编译成功；所有改动 `.uts` / `.uvue` 通过 `cli lsp lint` 0 诊断。
 - **未覆盖（本轮未回归）**：iOS 真机（用户暂缓）、鸿蒙 / 微信 / 支付宝运行态二次复测（本轮改动集中在共享层与条件编译，Android/iOS/Web 已实测，三端仅编译通过）。
 
+### v1.3.0 验证记录（2027-01-02）
+
+- **Android 真机**（HONOR REP-AN00 / Android 15，1224×2700）：
+  - 角标/红点：`island` 选中项角标 3、`badge:12`、单项 `badgeColor` 绿色 `NEW`、`badge:120`→`99+`、`heart` + `dot` 红点均渲染正确；`drawer` 卡片角标（5 / NEW / dot）与新增 `compass`/`video` 图标正常；`orbit` 环上角标（中心 2、`dot`、9、NEW 随环位置淡出）正常；无 badge/dot 时（其余回归场景）无额外绘制、默认视觉零回归；
+  - 新增 5 图标 `music / shop / calendar / wallet / camera` 在 `spot` 上渲染正常；
+  - `@reselect`：点击当前已选中项触发事件并回显「已再次点击：首页（@reselect）」（console 同时输出 `reselect key=home index=0`）；
+  - `durationScale=6`：`expand` 切换在 0.9s 时截到胶囊中途帧，约 2.6s 后落终态（时长按倍率缩放、动效形状不变）；
+  - 新语言：`expand&locale=ru` 标签「Чаты」正常且胶囊加宽适配。
+- **iOS 模拟器**（iPhone 16 Pro / iOS 18.6）：`tabbar` 页 `safeArea=1` 时导航位于手势条上方（组件根高含 34pt 安全区）；`expand&locale=auto` 在系统语言 zh-CN 下回落中文正常。
+- **Web**（uni-app x Web VDOM，Chromium / agent-browser 390×844）：`island` 角标/红点/单项角标色/新图标（wallet/camera/heart/music）渲染无报错；`locale=auto` 按浏览器语言（zh-CN）映射；`expand` 重复点击选中项显示「已再次点击：首页（@reselect）」。
+- **编译检查**：微信小程序 / 支付宝小程序 `cli launch --compile true` 编译成功；全部改动 `.uts` / `.uvue` 通过 `cli lsp lint` 0 诊断。
+- **未覆盖**：iOS 真机（暂缓）、鸿蒙 / 微信 / 支付宝运行态二次复测（共享层已在 Android/iOS/Web 实测，三端仅编译通过）；Android 真机底部安全区 inset 不为 0 场景未单独构造（safeArea 在 iOS 模拟器实测）。
+
 ### 性能实测（二轮终态，稳态中位数 ms/帧；`variant=<id>&auto=1200`，剔除首条预热后取末 5 条中位数）
 
 | 款 | iOS 模拟器 | Android 模拟器 |
@@ -311,19 +330,21 @@ source /tmp/mx-nav-perf/lib.sh; set_debug true; trap 'set_debug false' EXIT
 
 ## Tabbar 切换演示页
 
-`pages/tabbar/index` 是「点击底部导航切换上方内容界面」的完整示例（首页列表 / 发现宫格 / 消息会话 / 收藏空态 / 我的资料卡，5 屏结构不同），入口在总览页顶部「Tabbar 切换演示」卡片。支持页面参数 `variant` / `theme=<JSON>` / `preset=dark|brand|auto` / `active=<key>` / `auto=<ms>`（调试用自动轮播）。
+`pages/tabbar/index` 是「点击底部导航切换上方内容界面」的完整示例（首页列表 / 发现宫格 / 消息会话 / 收藏空态 / 我的资料卡，5 屏结构不同），入口在总览页顶部「Tabbar 切换演示」卡片。支持页面参数 `variant` / `theme=<JSON>` / `preset=dark|brand|auto` / `active=<key>` / `auto=<ms>`（调试用自动轮播）/ `safeArea=1`（由组件安全区 prop 接管底部留白）。
 
 - 运行：`cli launch app-android --project <工程路径> --pagePath pages/tabbar/index`（iOS 同理 `--iosTarget simulator --deviceId <UDID>`）
 - 实测与证据截图：[docs/tabbar-demo.md](docs/tabbar-demo.md)、`docs/preview/tabbar-demo/`
 
 ## 已知偏差与限制（如实说明）
 
-- **图标为手绘矢量**：12 枚内置图标按统一规范归一化后手绘（home / discover / message / bookmark / person / search / cart / category / notice / setting / play / star）；个别图标轮廓存在 ~1–3px 级适配差异（如 home 略矮、message 尾巴略长、person 头略大）；05/07 的 bookmark 带顶部短横线，01/04/09/10 不带（按各款分别适配）。
+- **图标为手绘矢量**：20 枚内置图标按统一规范归一化后手绘（home / discover / message / bookmark / person / search / cart / category / notice / setting / play / star / heart / video / music / shop / compass / calendar / wallet / camera）；个别图标轮廓存在 ~1–3px 级适配差异（如 home 略矮、message 尾巴略长、person 头略大）；05/07 的 bookmark 带顶部短横线，01/04/09/10 不带（按各款分别适配）。
 - **05 翻面** 用 canvas `scaleY` 压缩模拟 rotateX 180°，没有真实三维透视；实现了「压扁成横条再展开换面」的动效。
 - **04 的模糊** 在 iOS 由原生 `backdrop-filter` 层实现（Android 无真模糊，用 canvas 半透明玻璃底），展台背景的斜向光带用两个旋转半透明 view 模拟（视频原背景是更复杂的渐变光带）；透镜高光/厚度用径向+线性渐变叠层模拟。
 - **03 线尾残波、08 光锥弥散晕、10 墨滴颈部** 为近似模型：10 的颈部由沿连线重叠的圆链拼出（平滑收腰，但非 SDF/metaball 融合）；达到预期观感。
 - **性能**：见上方「性能实测」表——模拟器口径二轮终态 iOS 15.9–30.2ms/帧（均值 22.7）、Android 19.3–25.5ms/帧（均值 21.8，≤20ms 目标 blocked，软件渲染所致）；**Android 真机**（REP-AN00）动画帧间隔 15.8–16.6ms 全部跟住 60Hz vsync、janky 2.13%（高清默认 RES_SCALE=1.0）。冷启动首次动画有 1–3s 预热停顿。**Web**（Chromium/Safari）、**微信小程序**、**支付宝小程序**、**鸿蒙**（2in1 模拟器）已适配验证（10 款静止态 + 真实点击 + 场景页 / tabbar + 主题 / 多语言/重排）；iOS 与鸿蒙真机/手机形态未验证（详见 `docs/platform-adaptation.md`）。
-- **图标**：内置 12 枚手绘矢量图标（新增 `search / cart / category / notice / setting / play / star`）；`iconText` 字符/emoji 图标按状态色 fillText 绘制（emoji 彩色字形不受状态色控制；Android 原生 canvas 实测部分 emoji 如 ⭐ 不渲染，推荐单色字符如 ★ ♥ ♪）；`iconImage` 图片图标暂不支持。
+- **图标**：内置 20 枚手绘矢量图标（含 `search / cart / category / notice / setting / play / star / heart / video / music / shop / compass / calendar / wallet / camera`）；`iconText` 字符/emoji 图标按状态色 fillText 绘制（emoji 彩色字形不受状态色控制；Android 原生 canvas 实测部分 emoji 如 ⭐ 不渲染，推荐单色字符如 ★ ♥ ♪）；`iconImage` 图片图标暂不支持。
+- **角标**：`items[].badge` 文本宽度按字符估算（不依赖 `measureText`），数字 >99 显示 `99+`、<=0 不显示；红点与角标位于图标右上角（随图标尺寸缩放，可用 `badgeColor` 主题 token 或单项 `badgeColor` 改色）；orbit 环上靠近边缘的图标角标会随图标一起淡出；未设置 badge/dot 时零绘制开销、默认视觉零回归。
+- **`locale="auto"`**：系统语言在组件初始化 / `locale` 变化时读取；运行期切换系统语言不会自动刷新（可配合页面 `onShow` 更新 `locale` 触发）。
 - **01 expand 长标签**：胶囊宽度按字符类别估算文案宽度（不依赖各端表现不一致的 `measureText`）自动加宽（不超出条体右缘），超限时先缩字号（下限 0.72×）再截断加 `…`；右侧槽位位移与命中中心同步按实际胶囊宽换算。
 - **Canvas 自绘**：文字与图标无读屏语义（可用 `reducedMotion` 提供减弱动效）；默认主题 = 各款现状配色（零回归），可通过 `theme` / `preset` / `items` 覆盖换色（见「主题与自定义」）；标签字体默认 `sans-serif` 中文回退，可用 `fontFamily` 变更但需双端复测居中。
 - 固定 5 项布局（槽位表按 5 项实测）；`items` 少于/多于 5 项会按首尾槽位均分槽位，但 02/05/06/07/09/10 的装饰几何按 5 项设计，建议只传 5 项。
@@ -339,7 +360,8 @@ uni_modules/dange-mx-bottom-nav/    # ★发布主体（插件 ID = 目录名）
   mx-bottom-nav.uvue        组件宿主：尺寸/dpr/缩放、rAF 动画、点击命中、v-model、04 的毛玻璃底
   nav-types.uts             MXNavItem / MXNavVariantSpec / MXNavFrame 类型与默认 5 项
   nav-math.uts              缓动/弹簧/颜色/圆角路径等纯函数
-  nav-icons.uts             12 枚内置矢量图标 + iconText 字符图标绘制（+ 02/07 用的 bookmark 带横线版本）
+  nav-icons.uts             20 枚内置矢量图标 + iconText 字符图标绘制（+ 02/07 用的 bookmark 带横线版本）
+  nav-badges.uts            角标 / 红点绘制（badge / dot / 单项 badgeColor）
   nav-registry.uts          10 款注册表（spec / draw 分发 / 点击命中中心）
   variants/nav-*.uts        01–10 各款确定性绘制函数（只依赖 MXNavFrame）
 pages/index/index.uvue      10 款展台页（单款聚焦 / 自动轮播 / 懒挂载总览）

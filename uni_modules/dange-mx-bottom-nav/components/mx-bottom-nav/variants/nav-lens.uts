@@ -23,6 +23,7 @@
 import { MXNavFrame, MXNavItem, MXNavVariantSpec, ResolvedTheme } from '../nav-types.uts'
 import { clamp01, clamp, lerp, easeInOutSine, lerpColor, parseHexColor, resolveSlots, paddedSlots, roundRectPath } from '../nav-math.uts'
 import { drawNavItemIcon, navItemNaturalSize } from '../nav-icons.uts'
+import { drawNavBadge } from '../nav-badges.uts'
 
 const Y_OFF = 220.0
 
@@ -489,5 +490,13 @@ export function drawLens(ctx: CanvasRenderingContext2D, frame: MXNavFrame): void
     const size = navItemNaturalSize(items[i], lerp(base, base * 1.4, k))
     const sw = lerp(swBase, swSel, k)
     drawNavItemIcon(ctx, items[i], slots[i], cy, size, iconColorAt(items[i], theme, k), sw)
+  }
+
+  // ---- 6. 角标 / 红点（按透镜吸进程度同步位移与缩放）
+  for (let i = 0; i < count; i++) {
+    const k = ks[i]
+    const base = items[i].iconSize != null ? items[i].iconSize : theme.iconSize
+    const cy = lerp(gIconCY, gIconCYSel, k)
+    drawNavBadge(ctx, items[i], slots[i], cy, lerp(base, base * 1.4, k), theme)
   }
 }

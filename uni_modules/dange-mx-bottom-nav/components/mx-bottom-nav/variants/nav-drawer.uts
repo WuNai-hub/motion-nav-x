@@ -15,6 +15,7 @@
 import { MXNavFrame, MXNavItem, MXNavVariantSpec, ResolvedTheme } from '../nav-types.uts'
 import { clamp01, clamp, lerp, easeInOutSine, resolveSlots, paddedSlots, lerpColor, parseHexColor, roundRectPath } from '../nav-math.uts'
 import { drawNavBookmarkTopLine, drawNavItemIcon, hasCustomIconText, navItemNaturalSize } from '../nav-icons.uts'
+import { drawNavBadge } from '../nav-badges.uts'
 
 const Y_OFF = 150.0
 
@@ -492,6 +493,7 @@ function drawCard(ctx: CanvasRenderingContext2D, index: number, cx: number, e: n
   } else {
     drawNavItemIcon(ctx, item, cx, iconCy, navItemNaturalSize(item, iconSize), iconColor, swIcon)
   }
+  drawNavBadge(ctx, item, cx, iconCy, iconSize, theme)
 
   // 选中标签 + 细分隔线
   if (labelAlpha > 0.001) {

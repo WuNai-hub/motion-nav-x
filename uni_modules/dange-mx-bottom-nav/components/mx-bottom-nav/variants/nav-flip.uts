@@ -19,6 +19,7 @@
 import { MXNavFrame, MXNavItem, MXNavVariantSpec, ResolvedTheme } from '../nav-types.uts'
 import { clamp01, clamp, lerp, resolveSlots, paddedSlots, lerpColor, roundRectPath, safeScale } from '../nav-math.uts'
 import { drawNavItemIcon, navItemNaturalSize } from '../nav-icons.uts'
+import { drawNavBadge } from '../nav-badges.uts'
 
 const Y_OFF = 200.0
 
@@ -338,8 +339,10 @@ function drawTileFace(ctx: CanvasRenderingContext2D, cx: number, active: boolean
     const labelColor = item.labelColor != null ? item.labelColor : (theme.isDefault ? COLOR_LABEL_SEL : theme.labelActiveColor)
     ctx.fillStyle = labelColor
     ctx.fillText(label, cx, gLabelCY + liftY)
+    drawNavBadge(ctx, item, cx, gIconCYSel + liftY, base * 1.13, theme)
   } else {
     drawNavItemIcon(ctx, item, cx, gIconCY + liftY, navItemNaturalSize(item, base), iconColor, swBase)
+    drawNavBadge(ctx, item, cx, gIconCY + liftY, base, theme)
   }
 }
 

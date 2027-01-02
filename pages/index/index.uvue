@@ -11,7 +11,7 @@
         <view v-if="singleIsLens" class="band" :style="bandASingleStyle"></view>
         <view v-if="singleIsLens" class="band" :style="bandBSingleStyle"></view>
         <view :style="navWrapStyle">
-          <mx-bottom-nav :variant="singleId" v-model="activeX" :motion="motionOn" :reducedMotion="reducedMotionOn" :theme="singleTheme" :preset="preset" :items="singleItems" :locale="localeName" />
+          <mx-bottom-nav :variant="singleId" v-model="activeX" :motion="motionOn" :reducedMotion="reducedMotionOn" :durationScale="durationScaleVal" :safeArea="safeAreaOn" :theme="singleTheme" :preset="preset" :items="singleItems" :locale="localeName" @reselect="onReselect" />
         </view>
       </view>
       <view class="single-caption">
@@ -167,6 +167,12 @@
   const motionOn = ref(true)
   // 页面参数 reducedMotion：默认 false；?reducedMotion=true（或 1）直接落终态（等价 motion=false）
   const reducedMotionOn = ref(false)
+  // 页面参数 durationScale：动效时长倍率（?durationScale=0.5 快一倍 / 2 慢一倍）
+  const durationScaleVal = ref(1.0)
+  // 页面参数 safeArea：?safeArea=1 开启组件底部安全区留白
+  const safeAreaOn = ref(false)
+  // @reselect 事件回显（再次点击当前已选中项时更新提示文字）
+  const reselectTip = ref('')
 
   // ---- 总览页滚动状态：滚动期间冻结已挂载实例的动画（组件 paused），停止后自动恢复 ----
   const scrolling = ref(false)
@@ -307,11 +313,19 @@
   })
 
   const singleHint = computed((): string => {
+    if (reselectTip.value.length > 0) {
+      return reselectTip.value + '（@reselect）'
+    }
     if (autoPeriod.value > 0) {
       return '自动轮播中 · 每 ' + autoPeriod.value + 'ms 切换一次'
     }
     return '点击导航切换选中项'
   })
+
+  const onReselect = (key: string, _index: number): void => {
+    reselectTip.value = '已再次点击：' + labelOf(key)
+    console.log('[demo] reselect key=' + key + ' index=' + _index)
+  }
 
   const headerSub = computed((): string => {
     if (singleMode.value) {
@@ -470,6 +484,15 @@
     if (reducedStr == 'true' || reducedStr == '1') {
       reducedMotionOn.value = true
     }
+    const durationStr = pageQueryString(options, 'durationScale', '')
+    if (durationStr.length > 0) {
+      const ds = parseFloat(durationStr)
+      if (ds > 0 && ds <= 20) durationScaleVal.value = ds
+    }
+    const safeAreaStr = pageQueryString(options, 'safeArea', '')
+    if (safeAreaStr == 'true' || safeAreaStr == '1') {
+      safeAreaOn.value = true
+    }
     const presetStr = pageQueryString(options, 'preset', '')
     if (presetStr == 'dark' || presetStr == 'brand' || presetStr == 'auto') {
       preset.value = presetStr
@@ -501,7 +524,7 @@
       const parsed = parseInt(autoScrollStr)
       if (parsed > 0) startAutoScroll(parsed)
     }
-    console.log('[demo] onLoad variant=' + variant + ' auto=' + auto + ' active=' + active + ' motion=' + motionOn.value + ' single=' + singleMode.value + ' theme=' + themeStr + ' locale=' + localeName.value)
+    console.log('[demo] onLoad variant=' + variant + ' auto=' + auto + ' active=' + active + ' motion=' + motionOn.value + ' single=' + singleMode.value + ' theme=' + themeStr + ' locale=' + localeName.value + ' durationScale=' + durationScaleVal.value + ' safeArea=' + safeAreaOn.value)
   })
 
   onUnload(() => {

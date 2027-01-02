@@ -17,6 +17,12 @@ export type MXNavItem = {
   icon: string
   /** 字符/emoji 图标：非空时优先于 icon，按当前状态色用 fillText 绘制（emoji 彩色字形不受状态色控制；配合 iconText 时 icon 可传空串） */
   iconText?: string | null
+  /** 角标内容：数字（>99 显示 99+，<=0 不显示）或短文本（如 'NEW'）；非空时显示角标并优先于 dot */
+  badge?: string | number | null
+  /** 单项角标底色覆盖（null = 取主题 badgeColor） */
+  badgeColor?: string | null
+  /** 小红点（仅在未提供有效 badge 时生效；true 显示红点） */
+  dot?: boolean | null
   /** 单项覆盖：该项未选中主色（图标色；drawer 为卡片底色；null = 取主题 inactiveColor） */
   color?: string | null
   /** 单项覆盖：该项选中主色（图标/胶囊/岛/圆/磁贴/卡片；flip 为选中图标色；null = 取主题 activeColor） */
@@ -69,6 +75,10 @@ export type MXNavTheme = {
   heightScale?: number | null
   /** 投影强度系数（0=关闭，1=现状） */
   shadowIntensity?: number | null
+  /** 角标底色（默认 #ff3b30） */
+  badgeColor?: string | null
+  /** 角标文字色（默认 #ffffff） */
+  badgeTextColor?: string | null
 
   // ---- 款级特有色 token（仅对应款生效，其余款忽略；不传 = 各款现状默认 / 按原规则派生） ----
   /** 02 island：浮岛柔光色（默认 #55e0b9） */
@@ -119,6 +129,8 @@ export type ResolvedTheme = {
   paddingY: number
   heightScale: number
   shadowIntensity: number
+  badgeColor: string
+  badgeTextColor: string
   glowColor: string
   haloColor: string
   lineFarColor: string
@@ -192,8 +204,30 @@ export const MX_NAV_DEFAULT_ITEMS: MXNavItem[] = [
   makeDefaultItem('person', '我的', 'person')
 ]
 
-/** 内置多语言默认项：locale 传空串或未知值回落中文默认 5 项（与 MX_NAV_DEFAULT_ITEMS 完全一致） */
-export const MX_NAV_SUPPORTED_LOCALES: string[] = ['zh-Hans', 'zh-Hant', 'en', 'ja', 'ko']
+/**
+ * 内置多语言默认项：locale 传空串或未知值回落中文默认 5 项（与 MX_NAV_DEFAULT_ITEMS 完全一致）。
+ * 支持 zh-Hans（默认）/ zh-Hant / en / ja / ko / es / fr / de / pt / ru / th / vi / id（均按前缀匹配，如 en-US / th_TH）。
+ */
+export const MX_NAV_SUPPORTED_LOCALES: string[] = ['zh-Hans', 'zh-Hant', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'pt', 'ru', 'th', 'vi', 'id']
+
+/**
+ * locale="auto" 用：把系统语言（如 zh-CN / zh-TW / en-US / th_TH）映射到内置 locale；
+ * 识别不了回落 zh-Hans。
+ */
+export function resolveAutoLocale(systemLanguage: string): string {
+  const l = systemLanguage.length > 0 ? systemLanguage.toLowerCase() : ''
+  if (l.length == 0) return 'zh-Hans'
+  if (l == 'zh' || l.startsWith('zh-') || l.startsWith('zh_')) {
+    if (l.indexOf('tw') >= 0 || l.indexOf('hk') >= 0 || l.indexOf('mo') >= 0 || l.indexOf('hant') >= 0) return 'zh-Hant'
+    return 'zh-Hans'
+  }
+  const supported: string[] = ['en', 'ja', 'ko', 'es', 'fr', 'de', 'pt', 'ru', 'th', 'vi', 'id']
+  for (let i = 0; i < supported.length; i++) {
+    const code = supported[i]
+    if (l == code || l.startsWith(code + '-') || l.startsWith(code + '_')) return code
+  }
+  return 'zh-Hans'
+}
 
 export function getLocaleNavItems(locale: string): MXNavItem[] {
   const l = locale.length > 0 ? locale.toLowerCase() : ''
@@ -231,6 +265,78 @@ export function getLocaleNavItems(locale: string): MXNavItem[] {
       makeDefaultItem('message', '채팅', 'message'),
       makeDefaultItem('bookmark', '저장', 'bookmark'),
       makeDefaultItem('person', '마이', 'person')
+    ]
+  }
+  if (l == 'es' || l.startsWith('es-') || l.startsWith('es_')) {
+    return [
+      makeDefaultItem('home', 'Inicio', 'home'),
+      makeDefaultItem('discover', 'Explorar', 'discover'),
+      makeDefaultItem('message', 'Chat', 'message'),
+      makeDefaultItem('bookmark', 'Guardados', 'bookmark'),
+      makeDefaultItem('person', 'Perfil', 'person')
+    ]
+  }
+  if (l == 'fr' || l.startsWith('fr-') || l.startsWith('fr_')) {
+    return [
+      makeDefaultItem('home', 'Accueil', 'home'),
+      makeDefaultItem('discover', 'Explorer', 'discover'),
+      makeDefaultItem('message', 'Chat', 'message'),
+      makeDefaultItem('bookmark', 'Favoris', 'bookmark'),
+      makeDefaultItem('person', 'Profil', 'person')
+    ]
+  }
+  if (l == 'de' || l.startsWith('de-') || l.startsWith('de_')) {
+    return [
+      makeDefaultItem('home', 'Start', 'home'),
+      makeDefaultItem('discover', 'Entdecken', 'discover'),
+      makeDefaultItem('message', 'Chat', 'message'),
+      makeDefaultItem('bookmark', 'Favoriten', 'bookmark'),
+      makeDefaultItem('person', 'Profil', 'person')
+    ]
+  }
+  if (l == 'pt' || l.startsWith('pt-') || l.startsWith('pt_')) {
+    return [
+      makeDefaultItem('home', 'Início', 'home'),
+      makeDefaultItem('discover', 'Explorar', 'discover'),
+      makeDefaultItem('message', 'Chat', 'message'),
+      makeDefaultItem('bookmark', 'Salvos', 'bookmark'),
+      makeDefaultItem('person', 'Perfil', 'person')
+    ]
+  }
+  if (l == 'ru' || l.startsWith('ru-') || l.startsWith('ru_')) {
+    return [
+      makeDefaultItem('home', 'Главная', 'home'),
+      makeDefaultItem('discover', 'Поиск', 'discover'),
+      makeDefaultItem('message', 'Чаты', 'message'),
+      makeDefaultItem('bookmark', 'Закладки', 'bookmark'),
+      makeDefaultItem('person', 'Профиль', 'person')
+    ]
+  }
+  if (l == 'th' || l.startsWith('th-') || l.startsWith('th_')) {
+    return [
+      makeDefaultItem('home', 'หน้าแรก', 'home'),
+      makeDefaultItem('discover', 'สำรวจ', 'discover'),
+      makeDefaultItem('message', 'แชท', 'message'),
+      makeDefaultItem('bookmark', 'บันทึก', 'bookmark'),
+      makeDefaultItem('person', 'โปรไฟล์', 'person')
+    ]
+  }
+  if (l == 'vi' || l.startsWith('vi-') || l.startsWith('vi_')) {
+    return [
+      makeDefaultItem('home', 'Trang chủ', 'home'),
+      makeDefaultItem('discover', 'Khám phá', 'discover'),
+      makeDefaultItem('message', 'Chat', 'message'),
+      makeDefaultItem('bookmark', 'Đã lưu', 'bookmark'),
+      makeDefaultItem('person', 'Cá nhân', 'person')
+    ]
+  }
+  if (l == 'id' || l.startsWith('id-') || l.startsWith('id_')) {
+    return [
+      makeDefaultItem('home', 'Beranda', 'home'),
+      makeDefaultItem('discover', 'Jelajahi', 'discover'),
+      makeDefaultItem('message', 'Chat', 'message'),
+      makeDefaultItem('bookmark', 'Tersimpan', 'bookmark'),
+      makeDefaultItem('person', 'Profil', 'person')
     ]
   }
   return MX_NAV_DEFAULT_ITEMS

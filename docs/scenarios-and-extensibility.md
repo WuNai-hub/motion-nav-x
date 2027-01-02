@@ -368,9 +368,9 @@ preset 是命名好的 `theme` 片段（数据来自 2.4 的语义映射），me
 
 ### 3.2 实际 API 面（以代码为准）
 
-**`MXNavTheme` 共 18 个可选 token**（`nav-types.uts`）：`activeColor`、`inactiveColor`、`barColor`、`barColorFrom`、`barColorTo`、`labelColor`、`labelActiveColor`、`fontSize`、`fontWeight`、`fontFamily`、`iconSize`、`iconStrokeWidth`、`indicatorColor`、`radius`、`paddingX`、`paddingY`、`heightScale`、`shadowIntensity`。
+**`MXNavTheme` 共 20 个可选全局 token**（`nav-types.uts`）：`activeColor`、`inactiveColor`、`barColor`、`barColorFrom`、`barColorTo`、`labelColor`、`labelActiveColor`、`fontSize`、`fontWeight`、`fontFamily`、`iconSize`、`iconStrokeWidth`、`indicatorColor`、`radius`、`paddingX`、`paddingY`、`heightScale`、`shadowIntensity`、`badgeColor`、`badgeTextColor`。
 
-> v1.2.0 新增 13 个款级特有色 token（`glowColor` / `haloColor` / `lineFarColor` / `lensColor` / `glassTint` / `faceColor` / `trayColor` / `tileColor` / `cardColors` / `linerColor` / `coneColor` / `stripColor` / `inkColor`）与 `items[].iconText` 字符图标，详见 `README.md` 与 `nav-types.uts`。
+> v1.2.0 新增 13 个款级特有色 token（`glowColor` / `haloColor` / `lineFarColor` / `lensColor` / `glassTint` / `faceColor` / `trayColor` / `tileColor` / `cardColors` / `linerColor` / `coneColor` / `stripColor` / `inkColor`）与 `items[].iconText` 字符图标；v1.3.0 新增全局 token `badgeColor` / `badgeTextColor`（全局 token 共 20 个）与 `items[].badge / badgeColor / dot`、`reselect` 事件、`durationScale` / `safeArea` props、`locale="auto"` 与 8 种新语言、内置图标扩到 20 枚，详见 `README.md` 与 `nav-types.uts`。
 
 > 与第二部分 2.2.3 设计的差异：`padding` 拆为 **`paddingX` / `paddingY`**，纵向倍率命名为 **`heightScale`**（非 `height`）；其余字段一致。变体级特有色并入各款默认表，由 `resolveTheme` 统一补齐。
 
@@ -403,11 +403,13 @@ preset 是命名好的 `theme` 片段（数据来自 2.4 的语义映射），me
 
 单款展台（`pages/index/index.uvue`）支持页面参数：
 
-- `?variant=<id>&theme=<JSON>`：把 JSON 绑定到 `:theme`（18 个全局 token + 13 个款级特有色 token）；
+- `?variant=<id>&theme=<JSON>`：把 JSON 绑定到 `:theme`（20 个全局 token + 13 个款级特有色 token）；
 - `?variant=<id>&preset=dark|brand|auto`：切换预设（`auto` 跟随系统深浅色）；
-- `?variant=<id>&items=<JSON>`：覆盖 5 项数据（可含 `iconText` 与单项覆盖字段）；
-- `?variant=<id>&locale=en|zh-Hant|ja|ko`：未传 `items` 时切换内置默认标签语言；
-- `?variant=<id>&reducedMotion=1`：开启减弱动效（等价 `motion=false`）。
+- `?variant=<id>&items=<JSON>`：覆盖 5 项数据（可含 `iconText`、`badge`、`badgeColor`、`dot` 与单项覆盖字段）；
+- `?variant=<id>&locale=en|zh-Hant|ja|ko|es|fr|de|pt|ru|th|vi|id|auto`：未传 `items` 时切换内置默认标签语言（`auto` 跟随系统语言）；
+- `?variant=<id>&reducedMotion=1`：开启减弱动效（等价 `motion=false`）；
+- `?variant=<id>&durationScale=0.5`：动效时长倍率（0.5 快一倍 / 2 慢一倍）；
+- `?variant=<id>&safeArea=1`：开启组件底部安全区留白（tabbar 演示页同样支持 `?safeArea=1`）。
 
 ### 3.4 零回归与自定义证据
 

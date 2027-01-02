@@ -3,6 +3,21 @@
 本文件记录用户可见的行为变化（[Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格）。
 插件包内的版本记录另见 `uni_modules/dange-mx-bottom-nav/changelog.md`。
 
+## [1.3.0] - 2027-01-02
+
+### 新增
+- **角标 / 红点**：`items[].badge`（数字：>99 显示 `99+`、<=0 不显示；或短文本如 `NEW`）、`items[].badgeColor`（单项角标底色覆盖）、`items[].dot`（小红点，未提供有效 badge 时生效）；`theme` 新增两个全局 token `badgeColor`（默认 `#ff3b30`）/ `badgeTextColor`（默认 `#ffffff`）；10 款按各自图标位置在右上角绘制，无 badge/dot 时零绘制开销、默认视觉零回归。
+- **`reselect` 事件**：再次点击当前已选中项时抛出 `reselect(key, index)`（不再静默忽略），便于实现“再点首页回顶部 / 刷新”等交互。
+- **`durationScale` prop**：动效时长倍率（默认 1.0；0.5 快一倍、2.0 慢一倍；非法/<=0 回退 1.0），只缩放动画时长与进度映射，10 款动效形状不变。
+- **`safeArea` prop**：开启后组件根节点自动追加 `safeAreaInsets.bottom` 高度的底部留白，贴底放置时导航本体位于手势条上方（默认 false）。
+- **`locale="auto"`**：按系统语言自动映射到内置 locale（`zh-CN`→zh-Hans、`zh-TW/HK`→zh-Hant、其余按前缀匹配，识别不了回落 zh-Hans）。
+- **内置图标 12 → 20 枚**：新增 `heart / video / music / shop / compass / calendar / wallet / camera`。
+- **多语言 +8**：新增 `es / fr / de / pt / ru / th / vi / id`（共 13 种：zh-Hans / zh-Hant / en / ja / ko / es / fr / de / pt / ru / th / vi / id）。
+- 示例页调试参数：单款展台支持 `durationScale`、`safeArea` 与 `@reselect` 提示回显；tabbar 演示页支持 `safeArea=1`（由组件安全区接管）。
+
+### 优化
+- `sanitizeItems` 兜底复制保留 `iconText / badge / dot / badgeColor` 等新字段；角标文本宽度采用字符估算，不依赖各端不一致的 `measureText`。
+
 ## [1.2.0] - 2027-01-01
 
 ### 新增

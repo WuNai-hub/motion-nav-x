@@ -1,6 +1,6 @@
 # 跨平台适配进度（motion-nav-x）
 
-> 最近更新：2027-01-01（v1.2.0 改动验证见 §v1.2.0）。目标平台：Android/iOS App（uni-app x）、Web（Chrome/Safari）、微信小程序、支付宝小程序、鸿蒙；多语言与经典 uni-app 单列。
+> 最近更新：2027-01-02（v1.3.0 改动验证见 §v1.3.0）。目标平台：Android/iOS App（uni-app x）、Web（Chrome/Safari）、微信小程序、支付宝小程序、鸿蒙；多语言与经典 uni-app 单列。
 
 ## 状态总览
 
@@ -87,9 +87,21 @@
 - Android 原生 canvas 实测部分 emoji（⭐ U+2B50）`fillText` 不渲染，单色字符（★ U+2605）正常 → `iconText` 文档建议单色字符或内置图标。
 - `iconImage` 图片图标评估结论：uni-app x 原生 canvas `drawImage` 签名为 `Image` 元素（`UniImageElement`）而非路径/URI，小程序 2D canvas 又需各自 `createImage()`，跨端无法用同一 API 统一实现 → v1.2.0 不支持，文档明示。
 
+## v1.3.0 改动验证（2027-01-02）
+
+| 平台 | 本轮验证 | 备注 |
+|---|---|---|
+| Android 真机（REP-AN00 / Android 15） | ✅ 运行验证 | island 角标 3/12/单项绿 NEW/120→99+/heart+dot；drawer 卡片角标（5/NEW/dot）与 compass/video；orbit 环上角标（含淡出）；spot 上 music/shop/calendar/wallet/camera；expand `@reselect` 提示回显 + `durationScale=6` 慢放中途帧/终态；`expand&locale=ru`「Чаты」 |
+| iOS 模拟器（iPhone 16 Pro / iOS 18.6） | ✅ 运行验证 | tabbar 页 `safeArea=1` 导航位于手势条上方（根高含 34pt 安全区）；expand `locale=auto` 在 zh-CN 系统回落中文 |
+| Web（Chromium / agent-browser 390×844） | ✅ 运行验证 | island 角标/红点/单项角标色/新图标无报错；locale=auto 按浏览器语言（zh-CN）映射；expand 重复点击显示 `@reselect` 提示 |
+| 微信小程序 / 支付宝小程序 | ✅ 编译通过（`cli launch ... --compile true`） | 本轮未做运行态二次复测 |
+| 鸿蒙 | ✅ 编译通过（App 分支与 Android 共用，Android 实测） | 本轮未做运行态二次复测 |
+
+本轮要点：角标文本宽度按字符估算（不依赖 `measureText`）；无 badge/dot 时 `drawNavBadge` 直接返回，不增加默认绘制；`durationScale` 仅在宿主缩放动画时长与进度映射，各款 draw 不改；`safeArea` 根高 = 画布高 + `safeAreaInsets.bottom`（`applyLayout` 时读取）；`locale="auto"` 通过 `getSystemInfoSync().language`（回退 `getAppBaseInfo().language`）映射。
+
 ## 下一步
 
 1. 鸿蒙真机/手机模拟器（可选）：在 HarmonyOS 手机设备上复测 10 款与场景页/tabbar 点击（当前以 2in1 模拟器验证）。
 2. 多语言（已落地基础能力）：`locale` prop + 示例页 `?locale=` / `?lang=` 调试入口；可按需补充更多语言。
 3. 支付宝真机（可选）：在支付宝真机上复测场景页 / tabbar 与长按/快速连点等交互细节。
-4. 下个版本候选：非 5 项（3–5 项）布局适配、Badge 红点/角标、iOS 真机补测。
+4. 下个版本候选：非 5 项（3–5 项）布局适配、`labels` 标签显示模式、无障碍 `ariaLabel`、第 11 款新 variant、iOS 真机补测。

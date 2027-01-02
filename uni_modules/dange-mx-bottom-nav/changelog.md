@@ -1,5 +1,16 @@
 # 更新记录
 
+## 1.3.0（2027-01-02）
+
+- 新增角标/红点：`items[].badge`（数字 >99 显示 99+，<=0 不显示；或短文本）、`items[].badgeColor`、`items[].dot`；主题新增 `badgeColor / badgeTextColor`（10 款各自定位，未设置时零开销）
+- 新增 `reselect` 事件：再次点击当前已选中项时抛出 `reselect(key, index)`
+- 新增 `durationScale` prop：动效时长倍率（0.5 快一倍 / 2.0 慢一倍）
+- 新增 `safeArea` prop：自动按底部安全区留白
+- 新增 `locale="auto"`：按系统语言自动映射内置标签语言
+- 内置矢量图标由 12 枚扩到 20 枚：新增 heart / video / music / shop / compass / calendar / wallet / camera
+- 内置语言新增 es / fr / de / pt / ru / th / vi / id（共 13 种）
+- 示例页支持 durationScale / safeArea 调试与 reselect 提示；tabbar 演示页支持 safeArea=1
+
 ## 1.2.0（2027-01-01）
 
 - 新增 `items[].iconText` 字符/emoji 图标（取代 `icon`，按状态色 fillText 绘制；emoji 彩色字形不受状态色控制）

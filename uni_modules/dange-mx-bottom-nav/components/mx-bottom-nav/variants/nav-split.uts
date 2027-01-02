@@ -18,6 +18,7 @@
 import { MXNavFrame, MXNavItem, MXNavVariantSpec, ResolvedTheme } from '../nav-types.uts'
 import { clamp01, clamp, lerp, easeInOutSine, lerpColor, resolveSlots, roundRectPath, safeScale } from '../nav-math.uts'
 import { drawNavItemIcon, navItemNaturalSize } from '../nav-icons.uts'
+import { drawNavBadge } from '../nav-badges.uts'
 
 const Y_OFF = 200.0
 
@@ -272,6 +273,7 @@ export function drawSplit(ctx: CanvasRenderingContext2D, frame: MXNavFrame): voi
     const gbase = items[i].iconSize != null ? items[i].iconSize : theme.iconSize
     const gcol = items[i].color != null ? items[i].color : theme.inactiveColor
     drawNavItemIcon(ctx, items[i], slots[i], ICON_CY, navItemNaturalSize(items[i], gbase), gcol, swGround)
+    drawNavBadge(ctx, items[i], slots[i], ICON_CY, gbase, theme)
   }
 
   // ---- 3. 蓝圆里携带的图标（白）：飞行中绕竖轴翻转（旧图标 → 新图标，侧立时成一条细线）
@@ -295,5 +297,6 @@ export function drawSplit(ctx: CanvasRenderingContext2D, frame: MXNavFrame): voi
   const carryItem = items[carryIdx]
   const cbase = carryItem.iconSize != null ? carryItem.iconSize : theme.iconSize
   drawNavItemIcon(ctx, carryItem, cx, cy + 1.0, navItemNaturalSize(carryItem, cbase * 1.2), theme.labelActiveColor, swCarry)
+  drawNavBadge(ctx, carryItem, cx, cy + 1.0, cbase * 1.2, theme)
   ctx.restore()
 }

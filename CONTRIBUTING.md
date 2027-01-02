@@ -31,7 +31,8 @@ uni_modules/dange-mx-bottom-nav/
     mx-bottom-nav.uvue      宿主：尺寸/dpr/缩放、rAF、点击命中、v-model、props(theme/preset/reducedMotion...)
     nav-types.uts           类型（MXNavItem / MXNavVariantSpec / MXNavFrame / MXNavTheme...）
     nav-math.uts            纯函数：缓动/颜色/圆角路径/resolveTheme（含 13 个款级特有色）
-    nav-icons.uts           12 枚内置矢量图标 + iconText 字符图标绘制
+    nav-icons.uts           20 枚内置矢量图标 + iconText 字符图标绘制
+    nav-badges.uts          角标 / 红点绘制（badge / dot / 单项 badgeColor）
     nav-registry.uts        10 款注册表（spec / draw 分发 / 点击命中中心）
     variants/nav-*.uts      各款确定性绘制函数（只依赖 MXNavFrame）
   package.json / readme.md / changelog.md / license.md

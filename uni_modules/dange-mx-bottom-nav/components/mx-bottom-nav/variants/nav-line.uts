@@ -21,6 +21,7 @@
 import { MXNavFrame, MXNavItem, MXNavVariantSpec, ResolvedTheme } from '../nav-types.uts'
 import { clamp01, clamp, lerp, easeInOutSine, easeOutCubic, lerpColor, resolveSlots, paddedSlots, roundRectPath } from '../nav-math.uts'
 import { drawNavItemIcon, navItemNaturalSize } from '../nav-icons.uts'
+import { drawNavBadge } from '../nav-badges.uts'
 
 const Y_OFF = 210.0
 
@@ -516,6 +517,7 @@ export function drawLineVariant(ctx: CanvasRenderingContext2D, frame: MXNavFrame
     const sw = lerp(swBase, swSel, k)
     const color = iconColorAt(items[i], theme, k)
     drawNavItemIcon(ctx, items[i], cx, cy, size, color, sw)
+    drawNavBadge(ctx, items[i], cx, cy, lerp(base, base * 1.15, k), theme)
 
     // 标签：选中项在图标下方（红色粗体；单项 labelColor 可覆盖）
     let labelAlpha = 0.0

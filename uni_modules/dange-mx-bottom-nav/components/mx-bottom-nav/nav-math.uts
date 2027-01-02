@@ -296,6 +296,8 @@ const EXPAND_THEME_DEFAULTS: ResolvedTheme = {
   paddingY: 0,
   heightScale: 1,
   shadowIntensity: 1,
+  badgeColor: '#ff3b30',
+  badgeTextColor: '#ffffff',
   glowColor: '',
   haloColor: '',
   lineFarColor: '',
@@ -333,6 +335,8 @@ const SPLIT_THEME_DEFAULTS: ResolvedTheme = {
   paddingY: 0,
   heightScale: 1,
   shadowIntensity: 1,
+  badgeColor: '#ff3b30',
+  badgeTextColor: '#ffffff',
   glowColor: '',
   haloColor: '',
   lineFarColor: '',
@@ -370,6 +374,8 @@ const ISLAND_THEME_DEFAULTS: ResolvedTheme = {
   paddingY: 0,
   heightScale: 1,
   shadowIntensity: 1,
+  badgeColor: '#ff3b30',
+  badgeTextColor: '#ffffff',
   glowColor: '#55e0b9',
   haloColor: '#a8ead8',
   lineFarColor: '',
@@ -407,6 +413,8 @@ const LINE_THEME_DEFAULTS: ResolvedTheme = {
   paddingY: 0,
   heightScale: 1,
   shadowIntensity: 1,
+  badgeColor: '#ff3b30',
+  badgeTextColor: '#ffffff',
   glowColor: '',
   haloColor: '',
   lineFarColor: '#e8cbc5',
@@ -444,6 +452,8 @@ const LENS_THEME_DEFAULTS: ResolvedTheme = {
   paddingY: 0,
   heightScale: 1,
   shadowIntensity: 1,
+  badgeColor: '#ff3b30',
+  badgeTextColor: '#ffffff',
   glowColor: '',
   haloColor: '',
   lineFarColor: '',
@@ -481,6 +491,8 @@ const FLIP_THEME_DEFAULTS: ResolvedTheme = {
   paddingY: 0,
   heightScale: 1,
   shadowIntensity: 1,
+  badgeColor: '#ff3b30',
+  badgeTextColor: '#ffffff',
   glowColor: '',
   haloColor: '',
   lineFarColor: '',
@@ -518,6 +530,8 @@ const ORBIT_THEME_DEFAULTS: ResolvedTheme = {
   paddingY: 0,
   heightScale: 1,
   shadowIntensity: 1,
+  badgeColor: '#ff3b30',
+  badgeTextColor: '#ffffff',
   glowColor: '',
   haloColor: '',
   lineFarColor: '',
@@ -555,6 +569,8 @@ const DRAWER_THEME_DEFAULTS: ResolvedTheme = {
   paddingY: 0,
   heightScale: 1,
   shadowIntensity: 1,
+  badgeColor: '#ff3b30',
+  badgeTextColor: '#ffffff',
   glowColor: '',
   haloColor: '',
   lineFarColor: '',
@@ -592,6 +608,8 @@ const SPOT_THEME_DEFAULTS: ResolvedTheme = {
   paddingY: 0,
   heightScale: 1,
   shadowIntensity: 1,
+  badgeColor: '#ff3b30',
+  badgeTextColor: '#ffffff',
   glowColor: '',
   haloColor: '',
   lineFarColor: '',
@@ -629,6 +647,8 @@ const INK_THEME_DEFAULTS: ResolvedTheme = {
   paddingY: 0,
   heightScale: 1,
   shadowIntensity: 1,
+  badgeColor: '#ff3b30',
+  badgeTextColor: '#ffffff',
   glowColor: '',
   haloColor: '',
   lineFarColor: '',
@@ -666,6 +686,8 @@ const GENERIC_THEME_DEFAULTS: ResolvedTheme = {
   paddingY: 0,
   heightScale: 1,
   shadowIntensity: 1,
+  badgeColor: '#ff3b30',
+  badgeTextColor: '#ffffff',
   glowColor: '',
   haloColor: '',
   lineFarColor: '',
@@ -723,6 +745,7 @@ function isBlankTheme(u: MXNavTheme): boolean {
     && u.fontFamily == null && u.iconSize == null && u.iconStrokeWidth == null
     && u.indicatorColor == null && u.radius == null && u.paddingX == null
     && u.paddingY == null && u.heightScale == null && u.shadowIntensity == null
+    && u.badgeColor == null && u.badgeTextColor == null
     && u.glowColor == null && u.haloColor == null && u.lineFarColor == null
     && u.lensColor == null && u.glassTint == null && u.faceColor == null
     && u.trayColor == null && u.tileColor == null
@@ -752,6 +775,8 @@ function themeKey(presetName: string, u: MXNavTheme): string {
   if (u.paddingY != null) s += 'py=' + u.paddingY + ';'
   if (u.heightScale != null) s += 'hs=' + u.heightScale + ';'
   if (u.shadowIntensity != null) s += 'si=' + u.shadowIntensity + ';'
+  if (u.badgeColor != null) s += 'bc=' + u.badgeColor + ';'
+  if (u.badgeTextColor != null) s += 'btc=' + u.badgeTextColor + ';'
   if (u.glowColor != null) s += 'gc=' + u.glowColor + ';'
   if (u.haloColor != null) s += 'hc=' + u.haloColor + ';'
   if (u.lineFarColor != null) s += 'lf=' + u.lineFarColor + ';'
@@ -843,6 +868,8 @@ export function resolveTheme(variant: string, presetName: string, user: MXNavThe
     paddingY: tNum(u.paddingY, preset.paddingY, base.paddingY),
     heightScale: tNum(u.heightScale, preset.heightScale, base.heightScale),
     shadowIntensity: tNum(u.shadowIntensity, preset.shadowIntensity, base.shadowIntensity),
+    badgeColor: tStr(u.badgeColor, preset.badgeColor, base.badgeColor),
+    badgeTextColor: tStr(u.badgeTextColor, preset.badgeTextColor, base.badgeTextColor),
     glowColor: glowColor,
     haloColor: haloColor,
     lineFarColor: lineFarColor,

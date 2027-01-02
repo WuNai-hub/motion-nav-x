@@ -16,6 +16,7 @@
 import { MXNavFrame, MXNavItem, MXNavVariantSpec, ResolvedTheme } from '../nav-types.uts'
 import { clamp01, clamp, lerp, easeInOutSine, lerpColor, parseHexColor, resolveSlots, paddedSlots, roundRectPath } from '../nav-math.uts'
 import { drawNavItemIcon, navItemNaturalSize } from '../nav-icons.uts'
+import { drawNavBadge } from '../nav-badges.uts'
 
 const Y_OFF = 210.0
 
@@ -549,6 +550,7 @@ export function drawSpot(ctx: CanvasRenderingContext2D, frame: MXNavFrame): void
       color = iconLut(theme)[iconLutIndex(k)]
     }
     drawNavItemIcon(ctx, items[i], cx, cy, size, color, lerp(swBase, swSel, k))
+    drawNavBadge(ctx, items[i], cx, cy, lerp(base, base * 1.16, k), theme)
   }
 
   ctx.font = labelFont(theme)

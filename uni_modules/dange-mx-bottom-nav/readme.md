@@ -7,11 +7,13 @@
 MX Bottom Nav 是一款面向 **uni-app x（蒸汽模式）** 的底部导航组件：全部用 `<canvas>` 2D 上下文自绘（圆角路径、贝塞尔、径向/线性渐变、镂空、矩阵变换），**不依赖图片 / SVG / CSS 滤镜 / 关键帧动画**，零三方依赖。
 
 - 10 款动效 variant：expand / island / line / lens / flip / orbit / drawer / spot / split / ink
-- 支持 `v-model` 双向绑定与 `change` 事件
-- `motion` 开关可关闭切换动画；`reducedMotion` 减弱动效；`paused` 可在滚动时冻结实例动画
-- **图标**：12 种内置矢量图标（home / discover / message / bookmark / person / search / cart / category / notice / setting / play / star）+ `items[].iconText` 字符/emoji 图标
-- **主题化**：`theme`（18 个全局 token + 13 个款级特有色 token）+ `preset`（light / dark / brand / auto 跟随系统深浅色）+ `items` 单项颜色/图标尺寸覆盖
-- **多语言**：`locale` prop 内置 zh-Hans / zh-Hant / en / ja / ko 默认标签（未传 `items` 时生效）
+- 支持 `v-model` 双向绑定与 `change` / `reselect` 事件（再次点击当前已选中项抛 `reselect`）
+- `motion` 开关可关闭切换动画；`reducedMotion` 减弱动效；`durationScale` 调整动效时长倍率；`paused` 可在滚动时冻结实例动画
+- **图标**：20 种内置矢量图标（home / discover / message / bookmark / person / search / cart / category / notice / setting / play / star / heart / video / music / shop / compass / calendar / wallet / camera）+ `items[].iconText` 字符/emoji 图标
+- **角标 / 红点**：`items[].badge`（数字 >99 显示 `99+` 或短文本）、`items[].badgeColor`、`items[].dot`；`theme` 支持 `badgeColor` / `badgeTextColor`
+- **主题化**：`theme`（20 个全局 token + 13 个款级特有色 token）+ `preset`（light / dark / brand / auto 跟随系统深浅色）+ `items` 单项颜色/图标尺寸覆盖
+- **多语言**：`locale` prop 内置 13 种语言默认标签（zh-Hans / zh-Hant / en / ja / ko / es / fr / de / pt / ru / th / vi / id）或 `'auto'` 跟随系统语言（未传 `items` 时生效）
+- **安全区**：`safeArea` prop 自动按底部安全区留白（贴底放置无需手动加 padding）
 - 01 expand 长标签自适应：胶囊按文案宽度加宽，超限先缩字号再省略号，不再被裁切
 - 根宽 100%，按逻辑画布等比缩放，背景透明（装饰缺口真实透出页面内容）
 
@@ -81,23 +83,28 @@ MX Bottom Nav 是一款面向 **uni-app x（蒸汽模式）** 的底部导航组
 | 属性 | 类型 | 默认值 | 说明 |
 |---|---|---|---|
 | `variant` | string | `'expand'` | 款型 id，见下方速览表 |
-| `items` | `MXNavItem[]` | 首页/发现/消息/收藏/我的 | 每项 `{ key, label, icon }`，`icon` 取 12 个内置 id（见下）或用 `iconText` 传字符/emoji 图标；固定 5 项布局。可选覆盖字段见下 |
-| `locale` | string | `''` | 未传 `items` 时生效：内置默认标签语言 `zh-Hans` / `zh-Hant` / `en` / `ja` / `ko`；传自定义 `items` 时以 `items` 为准 |
+| `items` | `MXNavItem[]` | 首页/发现/消息/收藏/我的 | 每项 `{ key, label, icon }`，`icon` 取 20 个内置 id（见下）或用 `iconText` 传字符/emoji 图标；可带 `badge`/`dot` 角标；固定 5 项布局。可选字段见下 |
+| `locale` | string | `''` | 未传 `items` 时生效：内置默认标签语言 `zh-Hans`（默认）/ `zh-Hant` / `en` / `ja` / `ko` / `es` / `fr` / `de` / `pt` / `ru` / `th` / `vi` / `id`，或 `auto`（按系统语言自动映射，识别不了回落 zh-Hans）；传自定义 `items` 时以 `items` 为准 |
 | `modelValue` | string | `''` | 当前选中项的 `key`，配合 `v-model` |
 | `motion` | boolean | `true` | 关闭后切换直接落到终态（无动画） |
 | `reducedMotion` | boolean | `false` | 减弱动效（无障碍/省电）：true 时切换直接落终态，等价 `motion=false` |
+| `durationScale` | number | `1.0` | 动效时长倍率：0.5 快一倍、2.0 慢一倍（非法/<=0 回退 1.0）；只缩放时长与进度映射，各款动效形状不变 |
+| `safeArea` | boolean | `false` | 开启后组件根节点自动追加底部安全区留白（`safeAreaInsets.bottom`），贴底放置时导航位于手势条上方 |
 | `paused` | boolean | `false` | 暂停本实例动画（滚动/离屏冻结，恢复后续播） |
 | `renderScale` | number \| null | `null` | 渲染分辨率系数（默认 1.0=原生 dpr，高清优先）；低档设备传 0.8 / 0.6 降负载 |
-| `theme` | `MXNavTheme \| null` | `null` | 主题覆盖对象：18 个全局 token + 13 个款级特有色 token；`null` = 各款内置默认（零回归） |
+| `theme` | `MXNavTheme \| null` | `null` | 主题覆盖对象：20 个全局 token + 13 个款级特有色 token；`null` = 各款内置默认（零回归） |
 | `preset` | string | `'light'` | 内置预设：`light`（= 现状默认）/ `dark` / `brand` / `auto`（跟随系统深浅色：暗色系统用 `dark`，亮色用 `light`；App 监听 `osTheme`，Web / 小程序监听 `hostTheme`） |
 
-内置图标 `icon` 取值（12 个）：`home`、`discover`、`message`、`bookmark`、`person`、`search`、`cart`、`category`、`notice`、`setting`、`play`、`star`。未知 id 会回退为 `home`；如同时提供 `iconText`，则以 `iconText` 为准。
+内置图标 `icon` 取值（20 个）：`home`、`discover`、`message`、`bookmark`、`person`、`search`、`cart`、`category`、`notice`、`setting`、`play`、`star`、`heart`、`video`、`music`、`shop`、`compass`、`calendar`、`wallet`、`camera`。未知 id 会回退为 `home`；如同时提供 `iconText`，则以 `iconText` 为准。
 
-`items` 单项可选覆盖字段（均为可选，向后兼容）：
+`items` 单项可选字段（均为可选，向后兼容）：
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
 | `iconText` | string \| null | 字符/emoji 图标：非空时优先于 `icon`，按当前状态色用 fillText 绘制（此时 `icon` 可传空串） |
+| `badge` | string \| number \| null | 角标内容：数字（>99 显示 `99+`，<=0 不显示）或短文本（如 `NEW`）；非空时显示角标并优先于 `dot` |
+| `badgeColor` | string \| null | 单项角标底色覆盖（null = 取主题 `badgeColor`） |
+| `dot` | boolean \| null | 小红点：仅在未提供有效 `badge` 时生效 |
 | `color` | string \| null | 该项未选中主色（语义随款：多数款为图标色，drawer 为卡片底色） |
 | `activeColor` | string \| null | 该项选中主色（胶囊/岛/圆/磁贴/卡片等；flip 为选中图标色） |
 | `labelColor` | string \| null | 该项标签色（有标签的款生效） |
@@ -112,6 +119,7 @@ MX Bottom Nav 是一款面向 **uni-app x（蒸汽模式）** 的底部导航组
 |---|---|---|
 | `update:modelValue` | `(key: string)` | 选中项变化（配合 `v-model`） |
 | `change` | `(key: string, index: number)` | 选中项变化（仅用户点击触发；程序化改 `v-model` 只播动画不再抛事件） |
+| `reselect` | `(key: string, index: number)` | 再次点击当前已选中项时触发（不触发切换；可用于“回顶部 / 刷新”） |
 
 ## 10 款 variant 速览
 
@@ -134,7 +142,7 @@ MX Bottom Nav 是一款面向 **uni-app x（蒸汽模式）** 的底部导航组
 
 合并优先级：**款内置默认 < `preset` < `theme` < `items` 单项覆盖**。不传 `theme`/`preset` 时逐像素等于各款现状配色（零回归）。
 
-`theme` 全局 token（18 个，全部可选）：
+`theme` 全局 token（20 个，全部可选）：
 
 | token | 类型 | 说明 |
 |---|---|---|
@@ -149,6 +157,7 @@ MX Bottom Nav 是一款面向 **uni-app x（蒸汽模式）** 的底部导航组
 | `paddingX` / `paddingY` | number | 横向 / 纵向内边距（默认 0） |
 | `heightScale` | number | 整体绘制高度等比缩放（默认 1.0，不单独拉伸圆形） |
 | `shadowIntensity` | number | 投影强度系数（0 = 关闭，1 = 现状） |
+| `badgeColor` / `badgeTextColor` | string | 角标 / 红点底色与文字色（默认 `#ff3b30` / `#ffffff`） |
 
 `theme` 款级特有色 token（13 个，全部可选；仅对应款生效，不传 = 各款现状默认 / 沿用原有派生规则）：
 
@@ -197,16 +206,27 @@ MX Bottom Nav 是一款面向 **uni-app x（蒸汽模式）** 的底部导航组
            { key: 'message', label: '分类', icon: 'category' },
            { key: 'bookmark', label: '通知', icon: 'notice' },
            { key: 'person', label: '我的', icon: '', iconText: '★' }]" />
+
+<!-- 示例：角标 / 红点 + 动效倍率 + 安全区 + 重复点击事件 -->
+<mx-bottom-nav variant="island" v-model="active" locale="auto"
+  :durationScale="1.5" :safeArea="true" @reselect="onReselect"
+  :items="[{ key: 'home', label: '首页', icon: 'home' },
+           { key: 'discover', label: '发现', icon: 'compass', dot: true },
+           { key: 'message', label: '消息', icon: 'message', badge: 12 },
+           { key: 'bookmark', label: '收藏', icon: 'heart', badge: 'NEW', badgeColor: '#34c759' },
+           { key: 'person', label: '我的', icon: 'person', badge: 120 }]" />
 ```
 
 > 主题解析发生在 props 变更时（每帧只读已解析主题），默认路径保持原有缓存快路径。UTS 对 props 深度 watch 支持有限，更新 `theme` 时建议**整体替换对象**。
-> 示例工程单款展台支持 `?theme=<JSON>&preset=dark|brand|auto&items=<JSON>&reducedMotion=1` 在线调试。
+> 示例工程单款展台支持 `?theme=<JSON>&preset=dark|brand|auto&items=<JSON>&locale=auto&reducedMotion=1&durationScale=0.5&safeArea=1` 在线调试。
 
 ## 已知限制
 
 - **固定 5 项布局**：`items` 非 5 项时槽位均分，但 02/05/06/07/09/10 的装饰几何按 5 项设计，建议只传 5 项。
-- **图标**：内置 12 枚手绘矢量图标，细节比例按各款做了适配（~1–3px 级差异）；图片图标 `iconImage` 暂不支持。
+- **图标**：内置 20 枚手绘矢量图标，细节比例按各款做了适配（~1–3px 级差异）；图片图标 `iconImage` 暂不支持。
 - **`iconText` 字符图标**：emoji 彩色字形不受状态色控制；Android 原生 canvas 实测部分 emoji（如 ⭐）不渲染，推荐使用单色字符（如 `★`、`♥`、`♪`）或内置图标。
+- **角标**：`badge` 文本宽度按字符估算（不依赖 `measureText`），数字 >99 显示 `99+`、<=0 不显示；红点与角标位于图标右上角（随图标尺寸缩放）；orbit 环上靠近边缘的图标角标会随图标一起淡出。
+- **`locale="auto"`**：系统语言在组件初始化/`locale` 变化时读取；运行期切换系统语言不会自动刷新（可配合页面 `onShow` 更新 `locale` 触发）。
 - **01 expand 长标签**：胶囊宽度按文案自动加宽（不超出条体右缘），超限时先缩字号（下限 0.72×）再截断加 `…`；宽度按字符类别估算（不依赖各端不一致的 `measureText`），不同字体族下可能略有出入。
 - 04 的真模糊仅 iOS/Web（`backdrop-filter`）；Android 与小程序为 canvas 半透明玻璃底，且毛玻璃层不随 `paddingX/Y` 变化。
 - 小程序端（微信 / 支付宝）依赖 `uni.createCanvasContextAsync` + `getBoundingClientRectAsync` 异步测量；支付宝 `navigateTo` 转场后首次绘制有延时补绘兜底。

@@ -1,7 +1,7 @@
 # MX Bottom Nav · 插件市场详情页文案
 
 > 用途：DCloud 插件市场（ext.dcloud.net.cn）详情页发布文案，可直接复制到发布后台。
-> 插件 ID：`dange-mx-bottom-nav`｜版本：**1.2.0**｜作者：蛋哥（dange）｜协议：MIT｜价格：免费
+> 插件 ID：`dange-mx-bottom-nav`｜版本：**1.3.0**｜作者：蛋哥（dange）｜协议：MIT｜价格：免费
 > 事实口径：仓库 `README.md`、`docs/plugin-publish-checklist.md`、`docs/scenarios-and-extensibility.md`、`docs/perf-report.md`、`uni_modules/dange-mx-bottom-nav/package.json`。
 
 ---
@@ -22,7 +22,7 @@ MX Bottom Nav 是面向 **uni-app x（蒸汽模式）** 的底部导航组件：
 
 10 款 variant 覆盖常见导航形态：`expand` 伸缩标签、`island` 浮岛让位、`line` 弹线落点、`lens` 磨砂透镜、`flip` 翻面选中、`orbit` 环轨居中、`drawer` 抽屉书签、`spot` 聚光追踪、`split` 双岛开合、`ink` 墨滴相连；每款都是独立绘制函数，只依赖统一帧数据，切换过程确定、可重放。
 
-组件针对蒸汽模式做了适配，并提供完整的主题与自定义能力：18 个全局主题参数 + 13 个款级特有色参数、light / dark / brand / auto（跟随系统深浅色）四套预设，以及列表项级别的颜色与图标尺寸覆盖；图标内置 12 枚手绘矢量（含搜索、购物车、分类、通知、设置、播放、收藏星等），也支持 `iconText` 传字符/emoji 图标；**不传主题时逐像素保持各款现状配色，零回归风险**。交互上支持 `v-model` 双向绑定与 `change` 事件，点击命中按款型分别计算，另有动效开关、减弱动效（`reducedMotion`）与滚动暂停，方便长列表与页面转场编排；01 伸缩标签支持长文案自适应（胶囊自动加宽，超限缩字号 / 省略号）。多语言通过 `locale` prop 内置 zh-Hans / zh-Hant / en / ja / ko 默认标签；除 App 双端外，还适配了 uni-app x Web（Chrome / Safari）、微信小程序、支付宝小程序与鸿蒙。
+组件针对蒸汽模式做了适配，并提供完整的主题与自定义能力：20 个全局主题参数 + 13 个款级特有色参数、light / dark / brand / auto（跟随系统深浅色）四套预设，以及列表项级别的颜色与图标尺寸覆盖；图标内置 20 枚手绘矢量（含搜索、购物车、分类、通知、设置、播放、收藏星、爱心、视频、音乐、店铺、指南针、日历、钱包、相机等），也支持 `iconText` 传字符/emoji 图标；每项支持数字/文本角标、小红点与单项角标底色；**不传主题时逐像素保持各款现状配色，零回归风险**。交互上支持 `v-model` 双向绑定与 `change` / `reselect` 事件（再次点击当前项抛 `reselect`），点击命中按款型分别计算，另有动效开关、减弱动效（`reducedMotion`）、动效时长倍率（`durationScale`）、底部安全区适配（`safeArea`）与滚动暂停，方便长列表与页面转场编排；01 伸缩标签支持长文案自适应（胶囊自动加宽，超限缩字号 / 省略号）。多语言通过 `locale` prop 内置 13 种语言默认标签（zh-Hans / zh-Hant / en / ja / ko / es / fr / de / pt / ru / th / vi / id），也支持 `locale="auto"` 跟随系统语言；除 App 双端外，还适配了 uni-app x Web（Chrome / Safari）、微信小程序、支付宝小程序与鸿蒙。
 
 适合需要强风格底部导航、又不希望引入图片资源的应用。
 
@@ -102,13 +102,14 @@ MX Bottom Nav 是面向 **uni-app x（蒸汽模式）** 的底部导航组件：
 <mx-bottom-nav variant="expand" v-model="active"
   :items="[{ key: 'home', label: '首页', icon: 'home', activeColor: '#e11d48' }]" />
 
-<!-- 跟随系统深浅色 + 自定义图标（内置新图标 / iconText 字符图标） -->
-<mx-bottom-nav variant="island" preset="auto" v-model="active"
+<!-- 跟随系统深浅色 + locale="auto" + 角标/红点 + 动效倍率 + 安全区 + 重复点击 -->
+<mx-bottom-nav variant="island" preset="auto" locale="auto" v-model="active"
+  :durationScale="1.5" :safeArea="true" @reselect="onReselect"
   :items="[{ key: 'home', label: '搜索', icon: 'search' },
-           { key: 'discover', label: '购物车', icon: 'cart' },
-           { key: 'message', label: '分类', icon: 'category' },
-           { key: 'bookmark', label: '通知', icon: 'notice' },
-           { key: 'person', label: '我的', icon: '', iconText: '★' }]" />
+           { key: 'discover', label: '购物车', icon: 'cart', badge: 12, badgeColor: '#34c759' },
+           { key: 'message', label: '分类', icon: 'category', dot: true },
+           { key: 'bookmark', label: '通知', icon: 'notice', badge: 'NEW' },
+           { key: 'person', label: '我的', icon: 'heart', badge: 120 }]" />
 ```
 
 合并优先级：**款内置默认 < `preset` < `theme` < `items` 单项覆盖**。`change` 只在用户点击时触发；程序化修改 `v-model` 只播动画、不再抛事件。建议用宽度容器包裹组件，并可 `motion=false` 关闭动画。
@@ -139,9 +140,11 @@ MX Bottom Nav 是面向 **uni-app x（蒸汽模式）** 的底部导航组件：
 3. **性能口径**：**Android 真机**（HONOR REP-AN00 / Android 15 / 60Hz，默认全分辨率 `RES_SCALE=1.0`）动画帧间隔 **15.8–16.6ms/帧全部跟住 60Hz vsync**，`dumpsys gfxinfo` janky **2.13%**、p95 **12ms**；点击链路与底栏隐藏/恢复三段式交互实测通过。**模拟器口径**（历史数据，供横向参考）：iOS 15.9–30.2ms/帧（均值 22.7，`spot` 83.0→28.3）、Android 19.3–25.5ms/帧（均值 21.8，未达「全部 ≤20ms」，受软件渲染限制，故在真机上以跟住 vsync 为准）。低端机可用 `renderScale` prop 降档（如 `:render-scale="0.7"`）。冷启动首次动画有 1–3s 级预热停顿。数据详见 `docs/perf-report.md`。
 4. **读屏语义**：Canvas 自绘的文字与图标**没有读屏语义**，无障碍场景需在组件外层自行补充语义。
 5. **平台适配**：已适配并验证 App（Android / iOS / 鸿蒙）、uni-app x Web（Chrome / Safari）、微信小程序、支付宝小程序；旧版 uni-app（vue/nvue）不支持。小程序端通过 `uni.createCanvasContextAsync` + 异步 rect 缓存适配，支付宝 `navigateTo` 转场后首次绘制有延时补绘兜底；鸿蒙端补偿 2in1 自由窗口标题栏导致的点击偏移（全屏设备不触发）。
-6. 其他已知近似：12 枚内置图标为手绘矢量，细节比例按各款做了适配（~1–3px 级差异）；05 翻面用 scaleY 模拟 180°、无真实 3D；03 残波、08 光锥晕、10 墨滴颈部为近似模型；标签字体默认 `sans-serif` 中文回退，改 `fontFamily` 需双端复测居中。
+6. 其他已知近似：20 枚内置图标为手绘矢量，细节比例按各款做了适配（~1–3px 级差异）；05 翻面用 scaleY 模拟 180°、无真实 3D；03 残波、08 光锥晕、10 墨滴颈部为近似模型；标签字体默认 `sans-serif` 中文回退，改 `fontFamily` 需双端复测居中。
 7. **图标自定义边界**：图片图标 `iconImage` 暂不支持（uni-app x 原生 canvas `drawImage` 需 `Image` 元素而非路径/URI，跨端无法统一实现）；`iconText` 字符图标按状态色绘制，emoji 彩色字形不受状态色控制，且 Android 原生 canvas 实测部分 emoji（如 ⭐）不渲染，推荐单色字符（★ ♥ ♪）或内置图标。
 8. **长标签**：01 expand 胶囊按文案自动加宽（不超出条体右缘），超限时先缩字号（下限 0.72×）再截断加 `…`；宽度为字符类别估算，极端字体下可能略有出入。
+9. **角标 / 红点**：`items[].badge`（数字 >99 显示 `99+`，<=0 不显示；或短文本）与 `items[].dot`，可用主题 `badgeColor/badgeTextColor` 或单项 `badgeColor` 改色；文本宽度按字符估算；orbit 环上靠边缘图标角标随图标淡出；未设置时无额外绘制开销。
+10. **动效与语言**：`durationScale` 只缩放时长与进度映射（默认 1.0）；`safeArea` 按 `safeAreaInsets.bottom` 留白；`locale="auto"` 在初始化 / locale 变化时读取系统语言（运行期切换系统语言需宿主触发更新）。
 
 ## 八、致谢
 
@@ -152,5 +155,5 @@ MX Bottom Nav 是面向 **uni-app x（蒸汽模式）** 的底部导航组件：
 - **开源协议**：MIT（版权归 蛋哥 / dange），详见仓库根目录 `LICENSE` 与 `uni_modules/dange-mx-bottom-nav/license.md`。
 - **作者**：蛋哥（英文 ID：`dange`）。
 - **价格**：免费（普通授权版 / 源码版均 0.00 元）。
-- **更新记录**：见插件目录 `uni_modules/dange-mx-bottom-nav/changelog.md`（当前 1.2.0：新增 12 枚内置图标与 `iconText` 字符图标、13 个款级特有色主题 token、`reducedMotion`、`preset="auto"` 跟随系统深浅色、expand 长标签自适应，修复自定义主题下 spot/lens/island 颜色解析问题）。
+- **更新记录**：见插件目录 `uni_modules/dange-mx-bottom-nav/changelog.md`（当前 1.3.0：新增角标/红点与单项角标色、`reselect` 重复点击事件、`durationScale` 动效倍率、`safeArea` 安全区适配、`locale="auto"` 跟随系统语言；内置图标扩到 20 枚、语言扩到 13 种）。
 - **源码仓库**：`github:WuNai-hub/motion-nav-x`（<https://github.com/WuNai-hub/motion-nav-x>）。

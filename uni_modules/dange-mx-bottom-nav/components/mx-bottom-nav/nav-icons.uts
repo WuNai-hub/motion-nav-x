@@ -1,6 +1,7 @@
 /**
- * 通用底部导航图标（12 枚内置矢量：home / discover / message / bookmark / person /
- * search / cart / category / notice / setting / play / star），以及字符/emoji 图标绘制。
+ * 通用底部导航图标（20 枚内置矢量：home / discover / message / bookmark / person /
+ * search / cart / category / notice / setting / play / star /
+ * heart / video / music / shop / compass / calendar / wallet / camera），以及字符/emoji 图标绘制。
  *
  * 并按统一规范做过比例微调：
  * - 统一 lineCap/lineJoin = 'round'，描边宽度由调用方按款传入（如 01 未选中 4.6px、选中约 5.6px）。
@@ -56,6 +57,11 @@ export function navIconNaturalSize(icon: string, base: number): number {
   if (icon == 'notice') return base * 1.02
   if (icon == 'play') return base * 1.04
   if (icon == 'star') return base * 1.02
+  if (icon == 'heart') return base * 1.02
+  if (icon == 'video') return base * 1.02
+  if (icon == 'calendar') return base * 0.98
+  if (icon == 'wallet') return base * 0.98
+  if (icon == 'camera') return base * 1.02
   return base
 }
 
@@ -388,6 +394,149 @@ export function drawNavIcon(ctx: CanvasRenderingContext2D, name: string, cx: num
       ctx.lineTo(STAR_PTS[i * 2], STAR_PTS[i * 2 + 1])
     }
     ctx.closePath()
+    endUnitStroke()
+    return
+  }
+
+  if (name == 'heart') {
+    // 爱心轮廓
+    beginUnit()
+    ctx.moveTo(50.0, 86.0)
+    ctx.bezierCurveTo(20.0, 64.0, 8.0, 48.0, 8.0, 32.0)
+    ctx.bezierCurveTo(8.0, 18.0, 20.0, 10.0, 32.0, 10.0)
+    ctx.bezierCurveTo(40.0, 10.0, 47.0, 14.0, 50.0, 22.0)
+    ctx.bezierCurveTo(53.0, 14.0, 60.0, 10.0, 68.0, 10.0)
+    ctx.bezierCurveTo(80.0, 10.0, 92.0, 18.0, 92.0, 32.0)
+    ctx.bezierCurveTo(92.0, 48.0, 80.0, 64.0, 50.0, 86.0)
+    ctx.closePath()
+    endUnitStroke()
+    return
+  }
+
+  if (name == 'video') {
+    // 视频：圆角画框 + 实心播放三角
+    beginUnit()
+    roundRectPath(ctx, 10.0, 22.0, 80.0, 56.0, 14.0)
+    endUnitStroke()
+    beginUnit()
+    ctx.moveTo(42.0, 36.0)
+    ctx.lineTo(66.0, 50.0)
+    ctx.lineTo(42.0, 64.0)
+    ctx.closePath()
+    endUnitFill()
+    return
+  }
+
+  if (name == 'music') {
+    // 音乐：双音符（符杆 + 符梁 + 两个实心符头）
+    beginUnit()
+    ctx.moveTo(36.0, 68.0)
+    ctx.lineTo(36.0, 20.0)
+    ctx.lineTo(66.0, 14.0)
+    ctx.lineTo(66.0, 62.0)
+    endUnitStroke()
+    beginUnit()
+    ctx.arc(27.0, 70.0, 9.0, 0.0, Math.PI * 2.0, false)
+    endUnitFill()
+    beginUnit()
+    ctx.arc(57.0, 64.0, 9.0, 0.0, Math.PI * 2.0, false)
+    endUnitFill()
+    return
+  }
+
+  if (name == 'shop') {
+    // 店铺：外墙 + 雨棚 + 门洞
+    beginUnit()
+    ctx.moveTo(18.0, 86.0)
+    ctx.lineTo(18.0, 44.0)
+    ctx.lineTo(12.0, 44.0)
+    ctx.lineTo(20.0, 20.0)
+    ctx.quadraticCurveTo(22.0, 15.0, 28.0, 15.0)
+    ctx.lineTo(72.0, 15.0)
+    ctx.quadraticCurveTo(78.0, 15.0, 80.0, 20.0)
+    ctx.lineTo(88.0, 44.0)
+    ctx.lineTo(82.0, 44.0)
+    ctx.lineTo(82.0, 86.0)
+    ctx.closePath()
+    endUnitStroke()
+    beginUnit()
+    ctx.moveTo(42.0, 86.0)
+    ctx.lineTo(42.0, 66.0)
+    ctx.quadraticCurveTo(42.0, 58.0, 50.0, 58.0)
+    ctx.quadraticCurveTo(58.0, 58.0, 58.0, 66.0)
+    ctx.lineTo(58.0, 86.0)
+    endUnitStroke()
+    return
+  }
+
+  if (name == 'compass') {
+    // 指南针：外圆 + 菱形指针
+    beginUnit()
+    ctx.arc(50.0, 50.0, 38.0, 0.0, Math.PI * 2.0, false)
+    endUnitStroke()
+    beginUnit()
+    ctx.moveTo(64.0, 36.0)
+    ctx.lineTo(55.0, 55.0)
+    ctx.lineTo(36.0, 64.0)
+    ctx.lineTo(45.0, 45.0)
+    ctx.closePath()
+    endUnitStroke()
+    return
+  }
+
+  if (name == 'calendar') {
+    // 日历：圆角框 + 顶部分隔线 + 两个挂环
+    beginUnit()
+    roundRectPath(ctx, 12.0, 20.0, 76.0, 66.0, 12.0)
+    endUnitStroke()
+    beginUnit()
+    ctx.moveTo(12.0, 40.0)
+    ctx.lineTo(88.0, 40.0)
+    endUnitStroke()
+    beginUnit()
+    ctx.moveTo(34.0, 10.0)
+    ctx.lineTo(34.0, 26.0)
+    endUnitStroke()
+    beginUnit()
+    ctx.moveTo(66.0, 10.0)
+    ctx.lineTo(66.0, 26.0)
+    endUnitStroke()
+    return
+  }
+
+  if (name == 'wallet') {
+    // 钱包：圆角包身 + 右侧搭扣 + 扣眼
+    beginUnit()
+    roundRectPath(ctx, 10.0, 24.0, 80.0, 58.0, 14.0)
+    endUnitStroke()
+    beginUnit()
+    ctx.moveTo(66.0, 46.0)
+    ctx.lineTo(90.0, 46.0)
+    ctx.lineTo(90.0, 64.0)
+    ctx.lineTo(66.0, 64.0)
+    ctx.quadraticCurveTo(56.0, 64.0, 56.0, 55.0)
+    ctx.quadraticCurveTo(56.0, 46.0, 66.0, 46.0)
+    ctx.closePath()
+    endUnitStroke()
+    beginUnit()
+    ctx.arc(72.0, 55.0, 4.0, 0.0, Math.PI * 2.0, false)
+    endUnitFill()
+    return
+  }
+
+  if (name == 'camera') {
+    // 相机：机身 + 顶部凸起 + 镜头
+    beginUnit()
+    ctx.moveTo(34.0, 30.0)
+    ctx.lineTo(39.0, 18.0)
+    ctx.lineTo(61.0, 18.0)
+    ctx.lineTo(66.0, 30.0)
+    endUnitStroke()
+    beginUnit()
+    roundRectPath(ctx, 10.0, 30.0, 80.0, 52.0, 14.0)
+    endUnitStroke()
+    beginUnit()
+    ctx.arc(50.0, 56.0, 15.0, 0.0, Math.PI * 2.0, false)
     endUnitStroke()
     return
   }

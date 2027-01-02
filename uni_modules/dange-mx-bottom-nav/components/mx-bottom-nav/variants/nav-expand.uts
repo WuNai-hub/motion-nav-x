@@ -21,6 +21,7 @@
 import { MXNavFrame, MXNavItem, MXNavVariantSpec, ResolvedTheme } from '../nav-types.uts'
 import { clamp01, clamp, lerp, easeInOutSine, lerpColor, resolveSlots, roundRectPath } from '../nav-math.uts'
 import { drawNavItemIcon, navItemNaturalSize } from '../nav-icons.uts'
+import { drawNavBadge } from '../nav-badges.uts'
 
 // ---- 画布 / 条 / 胶囊几何（逻辑 px = 原始 px，y 上移 Y_OFF）
 const Y_OFF = 230.0
@@ -489,4 +490,10 @@ export function drawExpand(ctx: CanvasRenderingContext2D, frame: MXNavFrame): vo
   }
 
   ctx.restore()
+
+  // ---- 6. 角标 / 红点（画在最上层，不受胶囊裁剪）
+  for (let i = 0; i < count; i++) {
+    const bbase = items[i].iconSize != null ? items[i].iconSize : theme.iconSize
+    drawNavBadge(ctx, items[i], iconX[i], ICON_CY, bbase, theme)
+  }
 }

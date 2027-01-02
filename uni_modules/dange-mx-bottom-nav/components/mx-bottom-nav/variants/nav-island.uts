@@ -28,6 +28,7 @@
 import { MXNavFrame, MXNavItem, MXNavVariantSpec, ResolvedTheme } from '../nav-types.uts'
 import { clamp01, clamp, lerp, easeInOutSine, smoothstep, withAlpha, lerpColor, resolveSlots, paddedSlots, roundRectPath } from '../nav-math.uts'
 import { drawNavBookmarkTopLine, drawNavItemIcon, hasCustomIconText } from '../nav-icons.uts'
+import { drawNavBadge } from '../nav-badges.uts'
 
 // ---- 画布 / 条 / 岛 / 标签几何（逻辑 px = 原始 px，y 上移 Y_OFF）
 const Y_OFF = 170.0
@@ -672,4 +673,12 @@ export function drawIsland(ctx: CanvasRenderingContext2D, frame: MXNavFrame): vo
   const sbase = selItem.iconSize != null ? selItem.iconSize : theme.iconSize
   const ssize = hasCustomIconText(selItem) ? sbase * 1.1 : selIconSize(selItem.icon) * sbase / ICON_SIZE_BASE
   drawIcon02(ctx, selItem, cx, cy - 0.5, ssize, selIconColor(selItem, theme), swSel)
+
+  // ================================================================ 10. 角标 / 红点（最后绘制，避免被缺口 destination-out 压暗）
+  for (let i = 0; i < count; i++) {
+    if (i == islandIconIndex) continue
+    const ib = items[i].iconSize != null ? items[i].iconSize : theme.iconSize
+    drawNavBadge(ctx, items[i], slots[i], gIconCY, ib, theme)
+  }
+  drawNavBadge(ctx, selItem, cx, cy - 0.5, sbase, theme)
 }

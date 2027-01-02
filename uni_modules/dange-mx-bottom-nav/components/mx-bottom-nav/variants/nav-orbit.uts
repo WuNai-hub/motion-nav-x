@@ -15,6 +15,7 @@
 import { MXNavFrame, MXNavItem, MXNavVariantSpec, ResolvedTheme } from '../nav-types.uts'
 import { clamp01, clamp, lerp, easeInOutSine, lerpColor, resolveSlots, paddedSlots, roundRectPath } from '../nav-math.uts'
 import { drawNavItemIcon, navItemNaturalSize } from '../nav-icons.uts'
+import { drawNavBadge } from '../nav-badges.uts'
 
 const Y_OFF = 225.0
 
@@ -437,6 +438,7 @@ function drawRingIcon(ctx: CanvasRenderingContext2D, item: MXNavItem, w: number,
     // 方块内：深色、放大
     const size = navItemNaturalSize(item, ICON_BASE_TILE * sizeScale)
     drawNavItemIcon(ctx, item, x, gIconCyTile, size, tileColor, swTile)
+    drawNavBadge(ctx, item, x, gIconCyTile, ICON_BASE_TILE * sizeScale, theme)
     return
   }
   if (a >= 2.45) return
@@ -456,6 +458,7 @@ function drawRingIcon(ctx: CanvasRenderingContext2D, item: MXNavItem, w: number,
     ? lerpColor(tileColor, ringColor, inBlend)
     : ringLut(theme)[ringLutIndex(inBlend)]
   drawNavItemIcon(ctx, item, x, cy, navItemNaturalSize(item, rawSize), color, lerp(swTile, swRing, inBlend))
+  drawNavBadge(ctx, item, x, cy, rawSize, theme)
   ctx.globalAlpha = 1.0
 }
 

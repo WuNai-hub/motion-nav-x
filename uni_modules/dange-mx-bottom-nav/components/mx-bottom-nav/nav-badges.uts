@@ -1,0 +1,84 @@
+/**
+ * 导航项角标 / 红点绘制（v1.3.0）。
+ *
+ * - item.badge：数字（>99 显示 99+，<=0 不显示）或短文本（如 'NEW'）
+ * - item.dot：未提供有效 badge 时显示小红点
+ * - 颜色取自主题 badgeColor / badgeTextColor（默认 #ff3b30 / #ffffff）
+ * - 位置：图标右上角（相对图标中心偏移 +0.40×size / −0.40×size），尺寸随图标大小缩放
+ * - 注意：调用方若设置了 ctx.globalAlpha（如 orbit 环图标淡出），角标会随同一透明度绘制
+ */
+
+import { MXNavItem, ResolvedTheme } from './nav-types.uts'
+import { roundRectPath } from './nav-math.uts'
+
+function badgeTextOf(item: MXNavItem): string {
+  const b = item.badge
+  if (b == null) return ''
+  if (typeof b == 'number') {
+    const n = b as number
+    if (n > 99) return '99+'
+    if (n <= 0) return ''
+    return '' + n
+  }
+  return b as string
+}
+
+/** 估算角标文本宽度（不依赖各端不一致的 measureText） */
+function estimateBadgeWidth(text: string, fontSize: number): number {
+  let em = 0.0
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i)
+    if (code >= 0x2E80) {
+      em += 1.0
+    } else if (code == 46 || code == 44 || code == 58 || code == 32 || code == 105 || code == 108 || code == 73) {
+      em += 0.32
+    } else {
+      em += 0.62
+    }
+  }
+  return em * fontSize
+}
+
+/**
+ * 画一个导航项的角标/红点（无 badge 且非 dot 时直接返回）。
+ * @param cx, cy 该项图标视觉中心（逻辑 px）
+ * @param iconSizePx 该项当前图标尺寸（用于定位偏移与角标缩放）
+ */
+export function drawNavBadge(ctx: CanvasRenderingContext2D, item: MXNavItem, cx: number, cy: number, iconSizePx: number, theme: ResolvedTheme): void {
+  if (iconSizePx <= 0) return
+  const text = badgeTextOf(item)
+  const hasText = text.length > 0
+  const isDot = !hasText && item.dot == true
+  if (!hasText && !isDot) return
+
+  let sc = iconSizePx / 52.0
+  if (sc < 0.7) sc = 0.7
+  if (sc > 1.2) sc = 1.2
+  const ox = cx + iconSizePx * 0.40
+  const oy = cy - iconSizePx * 0.40
+
+  ctx.save()
+  ctx.fillStyle = item.badgeColor != null ? item.badgeColor : theme.badgeColor
+  if (isDot) {
+    ctx.beginPath()
+    ctx.arc(ox, oy, 8.5 * sc, 0.0, Math.PI * 2.0, false)
+    ctx.fill()
+    ctx.restore()
+    return
+  }
+
+  const fs = Math.round(20.0 * sc * 10.0) / 10.0
+  const tw = estimateBadgeWidth(text, fs)
+  const bh = 34.0 * sc
+  let bw = tw + 16.0 * sc
+  if (bw < bh) bw = bh
+  const r = bh * 0.5
+  roundRectPath(ctx, ox - bw * 0.5, oy - bh * 0.5, bw, bh, r)
+  ctx.fill()
+  ctx.font = '700 ' + ('' + fs) + 'px sans-serif'
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillStyle = theme.badgeTextColor
+  ctx.fillText(text, ox, oy + fs * 0.04)
+  ctx.restore()
+}

@@ -128,6 +128,7 @@
         :motion="false"
         :theme="navTheme"
         :preset="preset"
+        :safeArea="safeAreaOn"
         @change="onNavChange"
       />
     </view>
@@ -200,6 +201,8 @@
   // Android 手势条 / iOS home indicator 会遮住窗口底部；平板档导航较高（185.5），
   // 标签会落进遮挡区（折叠内屏等效 900×1100 实测标签被裁），需按安全区下沿抬底栏。
   const insetB = ref(0)
+  // ?safeArea=1：由组件的 safeArea prop 接管底部安全区留白（默认 false 走页面旧逻辑）
+  const safeAreaOn = ref(false)
   const navHolderStyle = computed((): string => {
     if (winW.value >= TABLET_MIN_WIN_W) {
       const pad = insetB.value > 0 ? ' padding-bottom: ' + insetB.value + 'px;' : ''
@@ -271,7 +274,11 @@
     const wi = uni.getWindowInfo()
     if (wi.statusBarHeight > 0) statusBarH.value = wi.statusBarHeight
     if (wi.windowWidth > 0) winW.value = wi.windowWidth
-    if (wi.safeAreaInsets.bottom > 0) insetB.value = wi.safeAreaInsets.bottom
+    if (safeAreaOn.value) {
+      insetB.value = 0
+    } else if (wi.safeAreaInsets.bottom > 0) {
+      insetB.value = wi.safeAreaInsets.bottom
+    }
   }
 
   // 运行期尺寸变化（折叠屏切换 / 旋转）：同步底栏容器宽度，组件再自行重排。
@@ -292,6 +299,11 @@
     const presetStr = pageQueryString(options, 'preset', '')
     if (presetStr == 'dark' || presetStr == 'brand' || presetStr == 'auto') {
       preset.value = presetStr
+    }
+    const safeAreaStr = pageQueryString(options, 'safeArea', '')
+    if (safeAreaStr == 'true' || safeAreaStr == '1') {
+      safeAreaOn.value = true
+      initStatusLayout()
     }
     const themeStr = pageQueryString(options, 'theme', '')
     if (themeStr.length > 0) {
